@@ -1,12 +1,12 @@
 """Simulasi lari di emulator jejak_test: kirim GPS palsu (posisi + kecepatan Doppler) tiap detik
 sambil membaca teks di layar lewat uiautomator. Hasil: build/sim.tsv (detik, fase, pace asli, teks layar).
-Pakai: python tools/sim_lari.py
+Pakai: python tools/sim_lari.py [lintang bujur]   (bawaan: GBK Senayan, Jakarta)
 Skenario (detik, m/s): berdiri, 6:00/km, 4:30/km, berhenti, 5:30/km."""
 import math, os, random, re, socket, subprocess, sys, threading, time
 
 PHASES = [("berdiri", 30, 0.0), ("6:00", 120, 1000 / 360), ("4:30", 90, 1000 / 270), ("berhenti", 25, 0.0), ("5:30", 60, 1000 / 330)]
 ADB = os.path.join(os.environ["LOCALAPPDATA"], "Android", "Sdk", "platform-tools", "adb.exe")
-LA, LO = -6.2185, 106.8021  # titik contoh: GBK Senayan, Jakarta
+LA, LO = (float(sys.argv[1]), float(sys.argv[2])) if len(sys.argv) > 2 else (-6.2185, 106.8021)
 ML = 111195; MO = ML * math.cos(math.radians(LA))
 R = 90.0  # lintasan melingkar jari-jari 90 m, sekitar 565 m sekeliling
 

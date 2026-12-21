@@ -91,6 +91,16 @@ python tools/sim_lari.py
 | `assets/peta.bin` | Peta dasar Indonesia, dibuat oleh `tools/PetaDasar.java` |
 | `test/` | Tes JVM dan petak peta contoh |
 | `tools/` | Simulator GPS, perekam layar emulator, dan pembuat resource |
+| `web/` | Situs unduhan statis untuk Vercel |
+
+## Situs unduhan
+
+Folder `web/` berisi halaman unduhan statis (HTML, CSS, sedikit JS, tanpa build). Data rilis di halaman (versi, ukuran, link APK, SHA-256, QR) tidak diambil saat halaman dibuka. Data itu dicetak ke `web/index.html` oleh `tools/web_rilis.py`:
+
+- Otomatis: workflow `.github/workflows/web-rilis.yml` jalan setiap rilis diterbitkan, mengunduh APK dari rilis terbaru, menghitung SHA-256 sendiri, lalu meng-commit halaman. Vercel membangun ulang dari commit itu.
+- Manual dari APK lokal: `python tools/web_rilis.py --apk Jejak-1.8.3.apk --tag v1.8.3 --date 2026-12-22` (butuh `pip install segno`).
+
+Di Vercel, buat project dari repo ini dengan **Root Directory** `web` dan Framework Preset **Other**. `web/vercel.json` melewati build kalau isi `web/` tidak berubah.
 
 ## Kredit
 
