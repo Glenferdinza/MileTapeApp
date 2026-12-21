@@ -97,3 +97,11 @@ python tools/sim_lari.py
 - Data peta © kontributor [OpenStreetMap](https://www.openstreetmap.org/copyright), petak dari OpenMapTiles dan OpenFreeMap.
 - Huruf IBM Plex, lisensi SIL Open Font License (`licenses/IBM-Plex-OFL.txt`).
 - Musik dari Audius, Internet Archive, dan Jamendo mengikuti lisensi masing-masing lagu. Lirik dari LRCLIB.
+
+## Lisensi
+
+Hak cipta (C) 2026 Glenferdinza.
+
+Kode Jejak dirilis di bawah [GNU General Public License versi 3](LICENSE) atau versi yang lebih baru (GPL-3.0-or-later). Kamu boleh memakai, mengubah, dan menyebarkan ulang kodenya. Kalau versi ubahanmu disebarkan, kodenya juga harus dibuka dengan lisensi yang sama.
+
+Lisensi ini hanya mencakup kode. Data peta mengikuti lisensi ODbL dari OpenStreetMap, dan huruf IBM Plex mengikuti SIL Open Font License.

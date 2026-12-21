@@ -53,4 +53,6 @@ Sidik jari sertifikat penanda tangan (SHA-256):
 ```
 Cek checksum di Windows: `certutil -hashfile Jejak-1.8.3.apk SHA256`. Di Linux atau macOS: `sha256sum Jejak-1.8.3.apk`.
 
+Kode sumber: https://github.com/Glenferdinza/JejakApp (GPL-3.0-or-later).
+
 Peta © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap. Huruf IBM Plex (SIL Open Font License).
