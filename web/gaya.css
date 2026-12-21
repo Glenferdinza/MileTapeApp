@@ -61,7 +61,7 @@ b { font-weight: 600; }
 .tautan:hover { color: var(--kertas); text-decoration-color: currentColor; }
 
 /* ---------- Hero ---------- */
-.hero { display: grid; gap: 48px; padding-top: clamp(40px, 8vw, 96px); padding-bottom: clamp(64px, 10vw, 120px); align-items: center; }
+.hero { display: grid; gap: 48px; padding-top: 20px; padding-bottom: clamp(64px, 10vw, 120px); align-items: center; }
 .hero-teks { container-type: inline-size; min-width: 0; }
 .kecil-atas { color: var(--aksen); font-weight: 500; font-size: 16px; margin-bottom: 16px; white-space: nowrap; }
 /* Tiap kalimat judul satu baris. Ukuran ikut lebar kolom (cqi) supaya kalimat terpanjang tetap muat. */
