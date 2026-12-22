@@ -49,6 +49,10 @@ b { font-weight: 600; }
 .logo { width: 30px; height: 30px; flex: none; }
 
 /* ---------- Tombol ---------- */
+/* Quiet way back to the portfolio list; text only so the download button stays the one thing that stands out */
+.bar-kanan { display: flex; align-items: center; gap: 8px; }
+.balik { display: inline-flex; align-items: center; height: 44px; padding: 0 10px; color: var(--redup); font-size: 15px; text-decoration: none; white-space: nowrap; border-radius: 8px; transition: color .16s ease-out; }
+.balik:hover { color: var(--kertas); }
 .tombol { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 56px; padding: 0 28px;
   border-radius: 999px; background: var(--aksen); color: var(--tinta); font-weight: 600; font-size: 18px; text-decoration: none;
   white-space: nowrap; transition: background-color .12s ease-out, transform .1s ease-out; }
