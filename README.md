@@ -3,7 +3,7 @@
 Tempat unduhan Miletape (dulu bernama Jejak), aplikasi pencatat lari untuk Android: jarak, pace, garis rute di peta, pemandu suara, dan musik.
 
 - APK terbaru: halaman [Releases](https://github.com/Glenferdinza/MileTapeApp/releases)
-- Situs: https://jejakapp-web.vercel.app
+- Situs: https://miletapeapp-web.vercel.app
 - Kode sumber: [miletape-source](https://github.com/Glenferdinza/miletape-source), GPL-3.0
 
 Butuh Android 13 atau lebih baru dan HP dengan GPS.
