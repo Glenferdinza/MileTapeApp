@@ -14,9 +14,6 @@ import argparse, datetime, hashlib, html, json, os, re, sys, urllib.request
 import segno
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "Glenferdinza/MileTapeApp")
-# Aplikasi 1.9.3 menolak data pembaruan yang alamatnya bukan JejakApp. GitHub mengalihkan nama lama ke repo ini,
-# selama tidak ada repo baru bernama JejakApp. Jadi rilis.json tetap memakai nama lama.
-LAMA = "Glenferdinza/JejakApp"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(ROOT, "web", "index.html")
 VERCEL = os.path.join(ROOT, "web", "vercel.json")  # alamat tetap /unduh, dipakai tombol di portofolio
@@ -80,7 +77,7 @@ def stamp(page, r):
     page, n = re.subn(r'(<div[^>]*\bdata-r="qr"[^>]*>).*?(</div>)', lambda m: m.group(1) + qr_svg(r["url"]) + m.group(2), page, flags=re.S)
     if n == 0:
         sys.exit("penanda data-r=qr tidak ada di halaman")
-    return page, {"versi": v, "berkas": r["name"], "url": r["url"].replace(f"github.com/{REPO}/", f"github.com/{LAMA}/"), "sha256": sha, "ukuran": len(r["bytes"]), "tanggal": r["date"]}
+    return page, {"versi": v, "berkas": r["name"], "url": r["url"], "sha256": sha, "ukuran": len(r["bytes"]), "tanggal": r["date"]}
 
 
 def main():
