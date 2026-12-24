@@ -25,14 +25,17 @@ Unduh APK terbaru di halaman [Releases](https://github.com/Glenferdinza/JejakApp
 **Peta dan musik**
 - Peta dasar Indonesia ada di dalam APK. Detail peta diunduh di tempat lari.
 - Rute bisa dibuat dari lari lama.
-- Musik dari katalog terbuka (Audius, Internet Archive, Jamendo), bisa diunduh untuk diputar offline, dengan lirik dari LRCLIB.
+- Musik online dari YouTube Music tanpa login: jelajah, cari, album, artis, playlist, radio, antrean, dan lirik yang mengikuti lagu.
+- Satu lagu atau satu playlist penuh bisa diunduh untuk diputar tanpa internet. Playlist buatan sendiri dan favorit ada di Koleksi.
+- Katalog terbuka: Audius, Internet Archive, dan Jamendo.
+- Volume bisa diatur dari layar lari, pemutar, dan notifikasi musik.
 - Widget layar utama, cadangan data, dan bagikan hasil lari.
 
 ## Privasi
 
 Data lari disimpan di database SQLite di HP. Jejak tidak punya server dan tidak mengirim data lari ke mana pun. Data hanya keluar dari HP kalau kamu sendiri menekan Bagikan, SOS, atau membuat cadangan.
 
-Internet dipakai untuk katalog musik, lirik, detail peta, dan data orbit satelit. Lokasi hanya dibaca selama lari atau saat menyiapkan GPS, tidak di latar belakang.
+Internet dipakai untuk musik (YouTube Music, katalog terbuka), lirik (LRCLIB), penanda bagian bukan musik (SponsorBlock), detail peta, dan data orbit satelit. Layanan itu melihat alamat IP dan lagu yang diminta, bukan data lari. Lokasi hanya dibaca selama lari atau saat menyiapkan GPS, tidak di latar belakang.
 
 ## Membangun dari source
 
@@ -98,7 +101,7 @@ python tools/sim_lari.py
 Folder `web/` berisi halaman unduhan statis (HTML, CSS, sedikit JS, tanpa build). Data rilis di halaman (versi, ukuran, link APK, SHA-256, QR) tidak diambil saat halaman dibuka. Data itu dicetak ke `web/index.html` oleh `tools/web_rilis.py`:
 
 - Otomatis: workflow `.github/workflows/web-rilis.yml` jalan setiap rilis diterbitkan, mengunduh APK dari rilis terbaru, menghitung SHA-256 sendiri, lalu meng-commit halaman. Vercel membangun ulang dari commit itu.
-- Manual dari APK lokal: `python tools/web_rilis.py --apk Jejak-1.8.3.apk --tag v1.8.3 --date 2026-12-22` (butuh `pip install segno`).
+- Manual dari APK lokal: `python tools/web_rilis.py --apk Jejak-1.9.2.apk --tag v1.9.2 --date 2026-12-24` (butuh `pip install segno`).
 
 Di Vercel, buat project dari repo ini dengan **Root Directory** `web` dan Framework Preset **Other**. `web/vercel.json` melewati build kalau isi `web/` tidak berubah.
 
@@ -106,12 +109,14 @@ Di Vercel, buat project dari repo ini dengan **Root Directory** `web` dan Framew
 
 - Data peta © kontributor [OpenStreetMap](https://www.openstreetmap.org/copyright), petak dari OpenMapTiles dan OpenFreeMap.
 - Huruf IBM Plex, lisensi SIL Open Font License (`licenses/IBM-Plex-OFL.txt`).
-- Musik dari Audius, Internet Archive, dan Jamendo mengikuti lisensi masing-masing lagu. Lirik dari LRCLIB.
+- Klien YouTube Music (`YtMusic.java`, `YtCache.java`) ditulis ulang di Java dari [ytm-rs](https://github.com/grapedjuice/ytm-rs), GPL-3.0. Jejak tidak berafiliasi dengan YouTube atau Google. Jalurnya tidak resmi dan bisa berhenti bekerja kapan saja.
+- Musik dari Audius, Internet Archive, dan Jamendo mengikuti lisensi masing-masing lagu. Hak cipta lagu di YouTube Music tetap milik pemegang haknya.
+- Lirik dari LRCLIB. Penanda bagian bukan musik dari [SponsorBlock](https://sponsor.ajay.app/).
 
 ## Lisensi
 
 Hak cipta (C) 2026 Glenferdinza.
 
-Kode Jejak dirilis di bawah [GNU General Public License versi 3](LICENSE) atau versi yang lebih baru (GPL-3.0-or-later). Kamu boleh memakai, mengubah, dan menyebarkan ulang kodenya. Kalau versi ubahanmu disebarkan, kodenya juga harus dibuka dengan lisensi yang sama.
+Kode Jejak dirilis di bawah [GNU General Public License versi 3](LICENSE) (GPL-3.0-only) sejak 1.9.2, karena memuat turunan ytm-rs. Versi 1.8.3 dan sebelumnya tetap GPL-3.0-or-later. Kamu boleh memakai, mengubah, dan menyebarkan ulang kodenya. Kalau versi ubahanmu disebarkan, kodenya juga harus dibuka dengan lisensi yang sama.
 
 Lisensi ini hanya mencakup kode. Data peta mengikuti lisensi ODbL dari OpenStreetMap, dan huruf IBM Plex mengikuti SIL Open Font License.
