@@ -166,6 +166,14 @@
   if ("ResizeObserver" in window) new ResizeObserver(ukurUlang).observe(document.body);
   susun();
 
+  // Jumlah unduhan dari /api/unduhan. Baru tampil setelah 100, dan kalau gagal diambil tidak ada yang muncul.
+  if (window.fetch) fetch("/api/unduhan").then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+    if (!d || !d.tampil) return;
+    var el = id("unduhan");
+    el.textContent = d.total.toLocaleString("id-ID") + " kali diunduh";
+    el.hidden = false;
+  }).catch(function () { /* angka hanya pelengkap */ });
+
   // Tombol salin sidik: label berubah jadi "Tersalin" 1,6 detik, tanpa memindahkan apa pun.
   document.querySelectorAll(".salin").forEach(function (b) {
     var label = b.querySelector("span"), asli = label.textContent, t;
