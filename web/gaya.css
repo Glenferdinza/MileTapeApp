@@ -44,6 +44,8 @@ b { font-weight: 600; }
 .bar { position: sticky; top: 0; z-index: 10; background: rgba(14, 20, 18, .96); border-bottom: 1px solid transparent;
   transition: border-color .2s ease-out; }
 .bar.garis { border-bottom-color: var(--garis); }
+/* Seberapa jauh halaman sudah dibaca. Skala diatur gerak.js. */
+.kemajuan { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--aksen); transform: scaleX(0); transform-origin: 0 50%; pointer-events: none; }
 .bar-in { display: flex; align-items: center; justify-content: space-between; height: 64px; }
 .merek { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 600; font-size: 19px; }
 .logo { width: 30px; height: 30px; flex: none; }
@@ -85,8 +87,8 @@ h1 span { display: block; white-space: nowrap; }
 /* Dua layar bertumpuk: sedang lari di depan, hasilnya di belakang */
 .hero-hp { position: relative; width: min(100%, 400px); margin: 0 auto; padding-bottom: 28px; }
 .hero-hp .hp { width: 62%; }
-.hero-hp .depan { z-index: 1; margin: 56px 0 0 auto; }
-.hero-hp .belakang { position: absolute; left: 0; top: 0; }
+.hero-hp .depan { z-index: 1; margin: 56px 0 0 auto; transform: rotate(3deg); }
+.hero-hp .belakang { position: absolute; left: 0; top: 0; transform: rotate(-4deg); }
 
 /* Bingkai HP: gambar layar asli dari aplikasi */
 .hp { position: relative; aspect-ratio: 720 / 1476; border-radius: 13% / 6.2%; padding: 2.6%; background: #050807;
@@ -96,15 +98,12 @@ h1 span { display: block; white-space: nowrap; }
 /* ---------- Fitur ---------- */
 .fitur { padding-bottom: clamp(64px, 9vw, 112px); }
 .fitur h2, .pasang h2 { font-size: clamp(32px, 5vw, 52px); margin-bottom: clamp(24px, 4vw, 40px); }
-.petak { display: grid; gap: 16px; }
-.kartu { display: flex; flex-direction: column; overflow: hidden; border-radius: 28px; background: var(--muka); }
-.kartu-teks { padding: 28px 28px 24px; }
-.kartu h3 { font-size: 24px; line-height: 1.2; }
-.kartu p { margin-top: 10px; color: var(--redup); font-size: 16px; }
-/* Layar asli yang dipotong di tepi kartu. Bagian atas layar secara bawaan, .bawah untuk panel di separuh bawah. */
-.kartu img { width: calc(100% - 56px); height: auto; aspect-ratio: 20 / 23; margin: auto auto 0; object-fit: cover; object-position: top; border-radius: 22px 22px 0 0; }
-.kartu.bawah img { object-position: bottom; }
-.kartu img[src*=ringkasan] { object-position: 0 6%; } /* garis rute dan angka jaraknya sama-sama utuh */
+.fitur-daftar { display: grid; gap: clamp(72px, 14vw, 104px); }
+.km { color: var(--aksen); font-weight: 600; font-size: 17px; font-variant-numeric: tabular-nums; }
+.item h3 { margin-top: 8px; font-size: clamp(28px, 7.4vw, 36px); }
+.item h3 + p { margin-top: 14px; color: var(--redup); max-width: 30em; }
+.hp-sisip { width: min(72vw, 280px); margin: 32px auto 0; }
+.fitur-hp, .rute, .pelari { display: none; }
 
 /* ---------- Cara memasang ---------- */
 .pasang { padding-top: clamp(48px, 8vw, 96px); padding-bottom: clamp(48px, 8vw, 96px); border-top: 1px solid var(--garis); }
@@ -141,7 +140,12 @@ h1 span { display: block; white-space: nowrap; }
 .salin.ok { color: var(--aksen); border-color: rgba(242, 183, 5, .4); }
 
 /* ---------- Penutup ---------- */
-.akhir { padding: clamp(72px, 11vw, 128px) var(--tepi); text-align: center; background: var(--aksen); color: var(--tinta); }
+.akhir { position: relative; overflow: clip; padding: clamp(72px, 11vw, 128px) var(--tepi); text-align: center; background: var(--aksen); color: var(--tinta); }
+.akhir > :not(.lingkar) { position: relative; }
+/* Titik pelari membesar sampai memenuhi penutup. Tanpa gerak, latarnya langsung kuning. */
+.lingkar { display: none; position: absolute; left: 50%; top: 50%; border-radius: 50%; background: var(--aksen); }
+.gerak .akhir { background: var(--tinta); }
+.gerak .lingkar { display: block; }
 .akhir h2 { font-size: clamp(44px, 9vw, 96px); }
 .akhir > p { margin-top: 16px; font-size: 18px; }
 .akhir-aksi { margin-top: 36px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px 24px; }
@@ -164,22 +168,44 @@ h1 span { display: block; white-space: nowrap; }
 .js .muncul { opacity: 0; transform: translateY(18px); transition: opacity .5s var(--keluar), transform .5s var(--keluar); transition-delay: var(--tunda, 0ms); }
 .js .muncul.tampak { opacity: 1; transform: none; }
 
+@keyframes hadir { from { opacity: 0; } }
+
 /* ---------- Layar lebar ---------- */
 @media (min-width: 720px) {
   .langkah { grid-template-columns: repeat(3, 1fr); gap: 32px; }
-  .petak { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .petak .lebar { grid-column: 1 / -1; }
-  .lebar { flex-direction: row; align-items: flex-end; }
-  .lebar .kartu-teks { flex: 1; align-self: flex-start; padding: 36px 12px 36px 36px; }
-  .lebar h3 { font-size: clamp(28px, 3.4vw, 38px); }
-  .lebar p { font-size: 17px; max-width: 26em; }
-  .lebar img { flex: none; width: 320px; aspect-ratio: 4 / 5; margin: 32px 36px 0 12px; }
+  .item { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 48px; align-items: center; }
+  .hp-sisip { width: 260px; margin: 0; }
 }
 @media (min-width: 960px) {
   .hero { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 48px; }
   .hero-hp { width: min(100%, 460px); margin-right: 0; }
-  .petak { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .petak .lebar { grid-column: span 2; }
+  /* Fitur: teks di kiri, satu HP menempel di kanan dan layarnya berganti mengikuti scroll.
+     HP yang sama dipakai di hero (gerak.js), jadi ukurannya ikut tinggi jendela supaya selalu utuh. */
+  .fitur-grid { --hp: clamp(210px, calc((100vh - 128px) * .488), 330px); display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 64px; }
+  .fitur-daftar { position: relative; display: block; padding-left: 96px; }
+  .item { min-height: 82vh; display: flex; flex-direction: column; justify-content: center; }
+  .item h3 { font-size: clamp(36px, 4.2vw, 52px); }
+  .item h3 + p { margin-top: 18px; font-size: 19px; }
+  .item-teks { transition: opacity .3s ease-out; }
+  .js .item:not(.aktif) .item-teks { opacity: .35; }
+  .hp-sisip { display: none; }
+  .fitur-hp { display: block; }
+  .fitur-hp .hp { position: sticky; top: max(80px, calc(50vh + 32px - var(--hp) * 1.025)); width: var(--hp); margin-left: auto; pointer-events: none; }
+  .layar { position: relative; height: 100%; overflow: hidden; border-radius: 11% / 5.3%; background: var(--tinta); }
+  /* Layar berikutnya naik dari bawah menutup yang lama. Scroll ke atas membaliknya. */
+  .layar img { position: absolute; inset: 0; border-radius: 0; transform: translateY(101%); transition: transform .42s var(--keluar); }
+  .layar img.aktif { transform: none; }
+  .layar img.lewat { transform: translateY(-22%); }
+  .rute { display: block; position: absolute; left: 0; top: 0; width: 56px; height: 100%; overflow: visible; }
+  .rute path { fill: none; stroke: rgba(244, 246, 243, .12); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+  .rute #ruteGaris { stroke: var(--aksen); }
+  .rute circle { fill: var(--tinta); stroke: #3A423F; stroke-width: 4; transition: fill .15s ease-out, stroke .15s ease-out; }
+  .rute circle.sampai { fill: var(--aksen); stroke: var(--aksen); }
+  .pelari { display: block; position: absolute; left: 0; top: 0; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%;
+    background: var(--kertas); border: 5px solid var(--aksen); will-change: transform; }
+  /* HP hero digantikan HP yang berjalan, tempatnya tetap dipakai untuk mengukur */
+  .gerak .hero-hp .depan { visibility: hidden; }
+  .gerak .fitur-hp .hp { animation: hadir .5s var(--keluar) .1s backwards; }
 }
 @media (min-width: 960px) and (hover: hover) { .qr-kartu { display: flex; } }
 @media (max-width: 420px) { .bar .tombol.kecil { padding: 0 14px; } .kaki-in { align-items: flex-start; } }
@@ -187,5 +213,6 @@ h1 span { display: block; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .js .muncul { opacity: 1; transform: none; transition: none; }
-  .tombol, .salin, .cek summary::after { transition: none; }
+  .tombol, .salin, .cek summary::after, .item-teks, .layar img, .rute circle { transition: none; }
+  .kemajuan { display: none; }
 }
