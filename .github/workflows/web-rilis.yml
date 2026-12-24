@@ -5,7 +5,7 @@ name: Data rilis ke web
 
 on:
   release:
-    types: [published]
+    types: [published, edited]   # edited: rilis lama yang diganti versi dan APK-nya
   workflow_dispatch:
 
 permissions:
@@ -36,7 +36,7 @@ jobs:
 
       - name: Commit kalau ada yang berubah
         run: |
-          git add web/index.html web/rilis.json
+          git add web/index.html web/rilis.json web/vercel.json
           if git diff --cached --quiet; then echo "halaman sudah terbaru"; exit 0; fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -m "web: data rilis ${{ steps.rilis.outputs.versi }}"

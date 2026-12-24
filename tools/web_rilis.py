@@ -16,6 +16,7 @@ import segno
 REPO = os.environ.get("GITHUB_REPOSITORY", "Glenferdinza/JejakApp")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(ROOT, "web", "index.html")
+VERCEL = os.path.join(ROOT, "web", "vercel.json")  # alamat tetap /unduh, dipakai tombol di portofolio
 BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"]
 
 
@@ -36,7 +37,7 @@ def from_github():
     a = apks[0]
     data = get(a["url"], token, raw=True)  # unduh untuk menghitung SHA-256 sendiri, jangan percaya angka orang lain
     return {"tag": rel["tag_name"], "name": a["name"], "url": a["browser_download_url"], "bytes": data,
-            "date": rel["published_at"][:10], "page": rel["html_url"]}
+            "date": a["updated_at"][:10], "page": rel["html_url"]}
 
 
 def from_local(apk, tag, date):
@@ -89,6 +90,10 @@ def main():
     open(PAGE, "w", encoding="utf-8", newline="\n").write(page)
     with open(os.path.join(ROOT, "web", "rilis.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(info, f, indent=2); f.write("\n")
+    v, n = re.subn(r'("source": "/unduh", "destination": ")[^"]*', lambda m: m.group(1) + info["url"], open(VERCEL, encoding="utf-8").read())
+    if n != 1:
+        sys.exit("pengalihan /unduh tidak ada di vercel.json")
+    open(VERCEL, "w", encoding="utf-8", newline="\n").write(v)
     print("halaman diperbarui:", info["versi"], info["berkas"], info["sha256"][:12])
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:

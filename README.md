@@ -100,7 +100,7 @@ python tools/sim_lari.py
 
 Folder `web/` berisi halaman unduhan statis (HTML, CSS, sedikit JS, tanpa build). Data rilis di halaman (versi, ukuran, link APK, SHA-256, QR) tidak diambil saat halaman dibuka. Data itu dicetak ke `web/index.html` oleh `tools/web_rilis.py`:
 
-- Otomatis: workflow `.github/workflows/web-rilis.yml` jalan setiap rilis diterbitkan, mengunduh APK dari rilis terbaru, menghitung SHA-256 sendiri, lalu meng-commit halaman. Vercel membangun ulang dari commit itu.
+- Otomatis: workflow `.github/workflows/web-rilis.yml` jalan setiap rilis diterbitkan atau diedit, mengunduh APK dari rilis terbaru, menghitung SHA-256 sendiri, lalu meng-commit halaman. Vercel membangun ulang dari commit itu.
 - Manual dari APK lokal: `python tools/web_rilis.py --apk Jejak-1.9.2.apk --tag v1.9.2 --date 2026-12-24` (butuh `pip install segno`).
 
 Di Vercel, buat project dari repo ini dengan **Root Directory** `web` dan Framework Preset **Other**. `web/vercel.json` melewati build kalau isi `web/` tidak berubah.
