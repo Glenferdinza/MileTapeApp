@@ -17,10 +17,9 @@
 <script>document.documentElement.classList.add("js")</script>
 <!--
   Acuan susunan (Mobbin):
-  hero dengan QR: Loom https://mobbin.com/sites/sections/c2d8dd38-f6a9-401d-8749-b280c319cd46
-                  Height https://mobbin.com/sites/sections/3c42cbf3-c5ee-4e34-98f0-35e7b1458501
-  fitur dengan HP menempel: Bevel https://mobbin.com/sites/sections/6c021d8c-0dff-4d1d-9eb0-a091e30af6f0
-  penutup dengan QR: Shop https://mobbin.com/sites/sections/11ba1ca4-bc13-4ee0-836a-d6996b160f24
+  hero dua layar dan QR: Loom https://mobbin.com/sites/sections/c2d8dd38-f6a9-401d-8749-b280c319cd46
+  kartu fitur dengan layar terpotong: Bevel https://mobbin.com/sites/sections/f324f5f1-a03a-4788-b1ef-9ddb8a4352c8
+  penutup satu warna penuh: Mailchimp https://mobbin.com/sites/sections/b9ad2dfa-45dd-419e-b1a6-cb0c488665fd
   Data rilis (data-r, data-href) ditulis oleh tools/web_rilis.py, jangan diedit tangan.
 -->
 </head>
@@ -59,7 +58,10 @@
     </div>
   </div>
   <div class="hero-hp muncul">
-    <div class="hp" id="hpHero">
+    <div class="hp belakang">
+      <img src="/img/ringkasan.webp" width="720" height="1476" alt="Ringkasan lari 0,89 km dengan garis rute melingkar, waktu, dan pace">
+    </div>
+    <div class="hp depan">
       <img src="/img/lari.webp" width="720" height="1476" alt="Layar lari Jejak: 0,41 km dalam 2:01, pace kini 4:46 per km, garis rute kuning di peta">
     </div>
   </div>
@@ -67,52 +69,42 @@
 
 <section class="fitur wrap" id="fitur" aria-labelledby="fiturJudul">
   <h2 id="fiturJudul" class="muncul">Yang kamu dapat</h2>
-  <div class="fitur-grid">
-    <div class="fitur-daftar">
-      <svg class="jejak" id="jejak" aria-hidden="true"><path id="jejakSisa" fill="none" stroke="#F4F6F3" stroke-opacity=".1" stroke-width="4" stroke-linecap="round"/><path id="jejakGaris" fill="none" stroke="#F2B705" stroke-width="4" stroke-linecap="round"/></svg>
-      <span class="jejak-titik" id="jejakTitik" aria-hidden="true"></span>
-
-      <article class="item" data-layar="0">
-        <p class="no">01</p>
+  <div class="petak">
+    <article class="kartu lebar bawah muncul">
+      <div class="kartu-teks">
         <h3>Pace yang ikut langkahmu</h3>
         <p>Pace dihitung dari kecepatan GPS, jadi angkanya menyusul dalam sekitar 8 detik waktu kamu mempercepat atau melambat. Berhenti di lampu merah, Jejak menjeda sendiri.</p>
-        <div class="hp hp-sisip"><img src="/img/lari.webp" width="720" height="1476" loading="lazy" alt="Layar lari dengan jarak, waktu, pace kini, dan rata-rata"></div>
-      </article>
-      <article class="item" data-layar="1">
-        <p class="no">02</p>
-        <h3>Rute tergambar sambil lari</h3>
-        <p>Garis rute muncul di peta selama lari, lengkap dengan split per kilometer. Selesai lari, ringkasan dan garisnya langsung tersimpan di riwayat.</p>
-        <div class="hp hp-sisip"><img src="/img/ringkasan.webp" width="720" height="1476" loading="lazy" alt="Ringkasan lari dengan garis rute dan split per kilometer"></div>
-      </article>
-      <article class="item" data-layar="2">
-        <p class="no">03</p>
-        <h3>GPS siap sebelum kamu siap</h3>
-        <p>Ketuk status GPS untuk melihat akurasinya. Kalau belum siap, tekan Siapkan GPS dan masukkan HP ke kantong. HP bergetar begitu posisinya ketemu.</p>
-        <div class="hp hp-sisip"><img src="/img/gps.webp" width="720" height="1476" loading="lazy" alt="Lembar status GPS: GPS siap, akurasi 5 m"></div>
-      </article>
-      <article class="item" data-layar="3">
-        <p class="no">04</p>
-        <h3>Misi yang bikin konsisten</h3>
-        <p>Target jarak mingguan, latihan interval, dan lawan rekor sendiri. Pemandu suara memberi tahu waktu dan pace di setiap kilometer.</p>
-        <div class="hp hp-sisip"><img src="/img/misi.webp" width="720" height="1476" loading="lazy" alt="Tab Misi dengan target mingguan dan daftar misi"></div>
-      </article>
-      <article class="item" data-layar="4">
-        <p class="no">05</p>
-        <h3>Peta Indonesia tanpa sinyal</h3>
-        <p>Peta dasar seluruh Indonesia sudah ada di dalam APK. Detail jalan diunduh di tempat lari, dan data larimu tidak pernah dikirim ke server.</p>
-        <div class="hp hp-sisip"><img src="/img/peta.webp" width="720" height="1476" loading="lazy" alt="Tab Lari dengan peta sekitar dan tombol Mulai"></div>
-      </article>
-    </div>
-
-    <div class="fitur-hp" aria-hidden="true">
-      <div class="hp" id="hpFitur">
-        <img src="/img/lari.webp" width="720" height="1476" alt="" class="aktif">
-        <img src="/img/ringkasan.webp" width="720" height="1476" alt="" loading="lazy">
-        <img src="/img/gps.webp" width="720" height="1476" alt="" loading="lazy">
-        <img src="/img/misi.webp" width="720" height="1476" alt="" loading="lazy">
-        <img src="/img/peta.webp" width="720" height="1476" alt="" loading="lazy">
       </div>
-    </div>
+      <img src="/img/lari.webp" width="720" height="1476" loading="lazy" alt="Panel lari dengan jarak 0,41 km, waktu, pace kini, dan rata-rata">
+    </article>
+    <article class="kartu bawah muncul">
+      <div class="kartu-teks">
+        <h3>GPS siap sebelum kamu siap</h3>
+        <p>Tekan Siapkan GPS dan masukkan HP ke kantong. HP bergetar begitu posisinya ketemu.</p>
+      </div>
+      <img src="/img/gps.webp" width="720" height="1476" loading="lazy" alt="Lembar status GPS: GPS siap, akurasi 5 m">
+    </article>
+    <article class="kartu  muncul">
+      <div class="kartu-teks">
+        <h3>Rute tergambar sambil lari</h3>
+        <p>Garis rute muncul di peta selama lari, lengkap dengan split per kilometer, lalu tersimpan di riwayat.</p>
+      </div>
+      <img src="/img/ringkasan.webp" width="720" height="1476" loading="lazy" alt="Ringkasan lari dengan garis rute di peta">
+    </article>
+    <article class="kartu  muncul">
+      <div class="kartu-teks">
+        <h3>Misi yang bikin konsisten</h3>
+        <p>Target jarak mingguan, latihan interval, dan lawan rekor sendiri. Pemandu suara menyebut waktu dan pace di setiap kilometer.</p>
+      </div>
+      <img src="/img/misi.webp" width="720" height="1476" loading="lazy" alt="Tab Misi dengan target mingguan dan daftar misi">
+    </article>
+    <article class="kartu  muncul">
+      <div class="kartu-teks">
+        <h3>Peta Indonesia tanpa sinyal</h3>
+        <p>Peta dasar seluruh Indonesia sudah ada di dalam APK. Detail jalan diunduh di tempat lari.</p>
+      </div>
+      <img src="/img/peta.webp" width="720" height="1476" loading="lazy" alt="Tab Lari dengan peta sekitar">
+    </article>
   </div>
 </section>
 
@@ -135,15 +127,14 @@
       <p>Beri izin lokasi, lalu tekan Mulai. Versi baru cukup dipasang menimpa yang lama, datamu tetap ada.</p>
     </li>
   </ol>
-</section>
-
-<section class="cek wrap" aria-labelledby="cekJudul">
-  <div class="cek-teks muncul">
-    <h2 id="cekJudul">Cek keaslian file</h2>
+  <details class="cek">
+    <summary>Cek keaslian file</summary>
+    <div class="cek-isi">
+  <div class="cek-teks">
     <p>Dua sidik ini membuktikan file yang kamu unduh tidak berubah dan benar ditandatangani oleh pembuat Jejak. Di Windows, hitung SHA-256 file yang kamu unduh dengan:</p>
     <code class="perintah">certutil -hashfile <span data-r="berkas">Jejak-1.8.3.apk</span> SHA256</code>
   </div>
-  <dl class="sidik muncul">
+  <dl class="sidik">
     <div class="baris">
       <dt><span>SHA-256 file APK</span>
         <button class="salin" type="button" data-salin="sha" aria-label="Salin SHA-256 file APK"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg><span>Salin</span></button></dt>
@@ -155,9 +146,11 @@
       <dd><code id="serti">57c8e321a440932720ea9cc17b50d39d20a53d9fdc6dd2e8eb57eeed55970505</code></dd>
     </div>
   </dl>
+    </div>
+  </details>
 </section>
 
-<section class="akhir wrap" aria-labelledby="akhirJudul">
+<section class="akhir" aria-labelledby="akhirJudul">
   <h2 id="akhirJudul" class="muncul">Siap lari?</h2>
   <p class="muncul">Versi <span data-r="versi">1.8.3</span>, dirilis <span data-r="tanggal">22 Desember 2026</span>.</p>
   <div class="akhir-aksi muncul">
