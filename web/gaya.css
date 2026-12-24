@@ -159,10 +159,6 @@ h1 span { display: block; white-space: nowrap; }
 .kaki-in { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-top: 28px; padding-bottom: 28px; }
 .kaki-kiri { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .kaki-kiri p { color: var(--redup); font-size: 14px; line-height: 1.5; }
-.ikon-tautan { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: var(--redup);
-  transition: color .12s ease-out, background-color .12s ease-out; }
-.ikon-tautan:hover { color: var(--kertas); background: var(--muka); }
-.ikon-tautan svg { width: 26px; height: 26px; }
 
 /* ---------- Muncul saat di-scroll ---------- */
 .js .muncul { opacity: 0; transform: translateY(18px); transition: opacity .5s var(--keluar), transform .5s var(--keluar); transition-delay: var(--tunda, 0ms); }
