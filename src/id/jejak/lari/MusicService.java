@@ -22,7 +22,12 @@ public final class MusicService extends Service {
     static MusicService live;
     static Runnable listener;
     private static List<Song> next;            // antrean yang dititipkan oleh begin()
-    private static int nextAt;
+    private static int nextAt; private static long nextPos; private static boolean nextPlay;
+
+    /** Antrean terakhir, supaya bisa dilanjutkan setelah aplikasi ditutup atau dimatikan Android. */
+    static final class Saved { List<Song> songs; int at; long pos; Song song() { return songs.get(at); } }
+    private static Saved saved; private static boolean savedRead;
+    private static final java.util.concurrent.ExecutorService DISK = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     private List<Song> queue = new ArrayList<>();
     private int at, fails;
@@ -41,6 +46,7 @@ public final class MusicService extends Service {
     private PowerManager.WakeLock wake; private android.net.wifi.WifiManager.WifiLock wifi;
     private final java.util.concurrent.ExecutorService net = java.util.concurrent.Executors.newFixedThreadPool(2);
     String status;                             // keterangan singkat untuk layar pemutar, null kalau lancar
+    static long[] jumped;                      // bagian bukan musik yang baru dilewati, untuk pemberitahuan
     static String failure;                     // pesan sekali tampil saat pemutar menyerah
     static int repeat;                         // 0 mati, 1 semua, 2 satu lagu
     long sleepAt; boolean sleepEnd;            // timer tidur
@@ -79,9 +85,70 @@ public final class MusicService extends Service {
     static void begin(Context c, List<Song> songs, int index, boolean shuffle) {
         List<Song> q = new ArrayList<>(songs);
         if (shuffle) { Collections.shuffle(q); index = 0; }
-        next = q; nextAt = index;
+        start(c, q, index, 0, true);
+    }
+    private static void start(Context c, List<Song> q, int index, long pos, boolean play) {
+        next = q; nextAt = index; nextPos = pos; nextPlay = play;
         c.startForegroundService(new Intent(c, MusicService.class).setAction("play"));
     }
+
+    /** Lanjutkan antrean terakhir dari posisi terakhir. play=false: siapkan saja dalam keadaan jeda. */
+    static boolean resume(Context c, boolean play) {
+        Saved s = saved(c); if (s == null) return false;
+        start(c, new ArrayList<>(s.songs), s.at, s.pos, play); return true;
+    }
+
+    /** Antrean terakhir di HP, null kalau belum pernah memutar. */
+    static Saved saved(Context c) {
+        if (savedRead) return saved;
+        savedRead = true;
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(new String(java.nio.file.Files.readAllBytes(store(c).toPath()), java.nio.charset.StandardCharsets.UTF_8));
+            org.json.JSONArray l = o.getJSONArray("lagu"); Saved r = new Saved(); r.songs = new ArrayList<>();
+            for (int i = 0; i < l.length(); i++) {
+                org.json.JSONObject x = l.getJSONObject(i); String v = x.optString("vid"); Song s;
+                if (v.isEmpty()) { s = new Song(); s.id = x.getLong("id"); s.title = x.getString("judul"); } else s = YtMusic.song(v, x.getString("judul"));
+                s.artist = x.optString("artis"); s.dur = x.optLong("dur");
+                if (x.has("gambar")) s.thumb = x.getString("gambar");
+                if (x.has("artisId")) s.artistId = x.getString("artisId");
+                if (x.has("albumId")) s.albumId = x.getString("albumId");
+                r.songs.add(s);
+            }
+            r.at = o.getInt("di");
+            if (r.at < 0 || r.at >= r.songs.size()) return null;
+            SharedPreferences p = Ui.pref(c); if (p.getLong("musikLagu", 0) == r.song().id) r.pos = p.getLong("musikPos", 0);
+            saved = r;
+        } catch (java.nio.file.NoSuchFileException ignored) { }
+        catch (Exception e) { android.util.Log.w("jejak", "antrean tersimpan " + e); }
+        return saved;
+    }
+    private static java.io.File store(Context c) { return new java.io.File(c.getFilesDir(), "antrean.json"); }
+
+    /** Tulis antrean ke berkas. Antrean panjang disimpan sebagian saja, 50 lagu sebelum dan 250 setelah lagu ini. */
+    private void saveQueue() {
+        int a = Math.max(0, at - 50); Saved s = new Saved(); s.songs = new ArrayList<>(queue.subList(a, Math.min(queue.size(), at + 250))); s.at = at - a;
+        saved = s; savedRead = true; List<Song> l = s.songs; int k = s.at; java.io.File f = store(this);
+        DISK.execute(() -> {
+            try {
+                org.json.JSONArray j = new org.json.JSONArray();
+                for (Song x : l) j.put(new org.json.JSONObject().put("vid", x.vid).put("id", x.id).put("judul", x.title).put("artis", x.artist).put("dur", x.dur).put("gambar", x.thumb).put("artisId", x.artistId).put("albumId", x.albumId));
+                java.io.File t = new java.io.File(f.getPath() + ".tmp");
+                java.nio.file.Files.write(t.toPath(), new org.json.JSONObject().put("di", k).put("lagu", j).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                if (!t.renameTo(f)) throw new IOException("gagal mengganti berkas");
+            } catch (Exception e) { android.util.Log.w("jejak", "simpan antrean " + e); }
+        });
+    }
+
+    private boolean dirty;                     // isi atau urutan antrean berubah sejak terakhir disimpan
+    private int ticks;
+    private void keep() {
+        if (queue.isEmpty()) return;
+        if (dirty) { dirty = false; saveQueue(); }
+        long p = positionMs(); if (saved != null) saved.pos = p;
+        Ui.pref(this).edit().putLong("musikLagu", song().id).putLong("musikPos", p).apply();
+    }
+
+    @Override public void onTaskRemoved(Intent i) { if (live == this) keep(); }
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -115,39 +182,49 @@ public final class MusicService extends Service {
             @Override public void onPlay() { play(); }
             @Override public void onPause() { pause(); }
             @Override public void onStop() { close(); }
-            @Override public void onSkipToNext() { go(1); }
+            @Override public void onSkipToNext() { skip(); }
             @Override public void onSkipToPrevious() { prev(); }
             @Override public void onSeekTo(long ms) { seek(ms); }
-            @Override public void onCustomAction(String a, Bundle b) { volume(MusicService.this, am.getStreamVolume(AudioManager.STREAM_MUSIC) + ("vol+".equals(a) ? 1 : -1)); }
+            @Override public void onCustomAction(String a, Bundle b) {
+                if (a.equals("lirik")) { SharedPreferences p = Ui.pref(MusicService.this); p.edit().putBoolean("noteLyric", !p.getBoolean("noteLyric", false)).apply(); words(); changed(); return; }
+                if (!a.equals("volume")) volume(MusicService.this, am.getStreamVolume(AudioManager.STREAM_MUSIC) + (a.equals("vol+") ? 1 : -1));
+                // Android hanya memberi dua tempat, jadi tombol kecilkan dan besarkan muncul bergantian dengan Lirik dan Volume.
+                volOpen = true; h.removeCallbacks(volShut); h.postDelayed(volShut, 5000); changed();
+            }
         });
         registerReceiver(unplug, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), RECEIVER_NOT_EXPORTED);
     }
 
     @Override public int onStartCommand(Intent i, int flags, int id) {
         String a = i == null ? "" : String.valueOf(i.getAction());
+        if (live == this) startForeground(2, note(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK); // tombol widget memakai startForegroundService
+        else if (next == null && (a.equals("toggle") || a.equals("next") || a.equals("prev")) && saved(this) != null) { // widget ditekan setelah aplikasi mati
+            next = new ArrayList<>(saved.songs); nextAt = a.equals("next") ? (saved.at + 1) % next.size() : saved.at; nextPos = a.equals("toggle") ? saved.pos : 0; nextPlay = true; a = "play";
+        }
         if (a.equals("play") && next != null) {
             queue = next; at = nextAt; next = null; filling = false; prepared = null; recent.clear(); fails = 0;
             live = this;
             startForeground(2, note(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
             ses.setActive(true);
-            load(true);
+            long pos = nextPos; nextPos = 0; load(nextPlay, pos);
         } else if (live == null) stopSelf();
         else if (a.equals("toggle")) toggle();
-        else if (a.equals("next")) go(1);
+        else if (a.equals("next")) skip();
         else if (a.equals("prev")) prev();
         return START_NOT_STICKY;
     }
 
     Song song() { return queue.get(at); }
     boolean playing() { return want; }
-    long positionMs() { return ready ? mp.getCurrentPosition() : 0; }
+    long positionMs() { return ready ? mp.getCurrentPosition() : resume; }
 
     List<Song> queue() { return queue; }
     int index() { return at; }
     boolean buffering() { return want && !ready; }
 
-    private void load(boolean start) {
-        ready = false; want = start; hls = false; resume = last = 0; skips = new ArrayList<>(); gain = 1; art = null; status = null;
+    private void load(boolean start) { load(start, 0); }
+    private void load(boolean start, long from) {
+        ready = false; want = start; hls = false; resume = last = from; dirty = true; jumped = null; heard = 0; counted = false; ranFor = -1; skips = new ArrayList<>(); gain = 1; art = null; status = null;
         int k = ++turn; Song s = song();
         if (start && am.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) want = false;
         if (src != null) src.kill();
@@ -157,16 +234,54 @@ public final class MusicService extends Service {
             if (s.vid == null) { mp.setDataSource(this, ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, s.id)); mp.prepareAsync(); }
             else online(s, k);
         } catch (IOException | RuntimeException e) { skipBroken(); return; }
-        meta();
+        words(); meta();
         if (s.thumb != null) Art.get(this, s.thumb, 480, b -> { if (k == turn && live == this) { art = b; meta(); changed(); } });
         changed();
     }
 
     private void meta() {
         MediaMetadata.Builder b = new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, song().title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, song().artist).putLong(MediaMetadata.METADATA_KEY_DURATION, song().dur);
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, noteTop()).putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, noteSub()).putString(MediaMetadata.METADATA_KEY_ARTIST, noteSub()).putLong(MediaMetadata.METADATA_KEY_DURATION, song().dur);
         if (art != null) b.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
         ses.setMetadata(b.build());
+    }
+
+    // ---------- Lirik di notifikasi dan widget ----------
+
+    private Lyrics.Result words; private boolean wordsDone; private int wordAt = -1;
+    private boolean volOpen; private final Runnable volShut = () -> { volOpen = false; changed(); };
+    private final Runnable sing = this::sung;
+    private boolean noteLyric() { return Ui.pref(this).getBoolean("noteLyric", false); }
+    Lyrics.Result lines() { return words; }
+    int lineAt() { return wordAt; }
+
+    /** Muat lirik lagu ini, hanya kalau ada yang menampilkannya. */
+    void words() {
+        words = null; wordsDone = false; wordAt = -1; h.removeCallbacks(sing);
+        if (!noteLyric() && !(Ui.pref(this).getBoolean("wLyric", true) && MusicWidget.on(this))) return;
+        int k = turn; Song s = song();
+        net.execute(() -> {
+            Lyrics.Result r = null; try { r = Lyrics.fetch(this, s, false); } catch (Exception e) { android.util.Log.d("jejak", "lirik " + e); }
+            Lyrics.Result q = r != null && !r.lines.isEmpty() ? r : null;
+            h.post(() -> { if (k != turn || live != this) return; words = q; wordsDone = true; sung(); meta(); MusicWidget.paint(this); });
+        });
+    }
+
+    /** Pindah ke baris yang sedang dinyanyikan, lalu tidur sampai baris berikutnya. */
+    private void sung() {
+        h.removeCallbacks(sing);
+        if (live != this || words == null || !words.synced) return;
+        long p = positionMs() + 115; int i = Lyrics.activeIndex(words.lines, p);
+        if (i != wordAt) { wordAt = i; if (noteLyric()) { meta(); getSystemService(NotificationManager.class).notify(2, note()); } MusicWidget.paint(this); }
+        if (want && ready && i + 1 < words.lines.size()) h.postDelayed(sing, Math.max(60, (long) ((words.lines.get(i + 1).timeMs - p) / Ui.pref(this).getFloat("ytSpeed", 1)) + 10));
+    }
+    /** Mode lirik: baris yang dinyanyikan jadi judul, baris berikutnya di bawahnya dengan warna redup bawaan Android. */
+    private String noteTop() { return noteLyric() && words != null && words.synced && wordAt >= 0 ? words.lines.get(wordAt).text : song().title; }
+    private String noteSub() {
+        if (status != null) return status;
+        if (!noteLyric() || !wordsDone) return song().artist;
+        if (words == null || !words.synced) return song().artist + ", lirik berjalan belum ada";
+        return wordAt + 1 < words.lines.size() ? words.lines.get(wordAt + 1).text : song().artist;
     }
 
     // ---------- Lagu online ----------
@@ -203,7 +318,7 @@ public final class MusicService extends Service {
                 });
             } catch (IOException e) { h.post(() -> { if (k == turn && live == this) failed(e); }); }
         });
-        if (Ui.pref(this).getBoolean("ytSkip", true)) net.execute(() -> {
+        if (Ui.pref(this).getBoolean("ytSkip", false) && !Ui.pref(this).getStringSet("ytNoSkip", Set.of()).contains(s.vid)) net.execute(() -> {
             try { List<long[]> l = YtMusic.skips(s.vid, s.dur); h.post(() -> { if (k == turn) skips = l; }); } catch (Exception e) { android.util.Log.d("jejak", "sponsorblock " + e); }
         });
     }
@@ -266,11 +381,19 @@ public final class MusicService extends Service {
             h.postDelayed(this, 1000);
             if (sleepAt > 0 && System.currentTimeMillis() >= sleepAt) { sleepAt = 0; pause(); return; }
             if (!ready) return;
-            int p = mp.getCurrentPosition(); last = p;
-            for (long[] s : skips) if (p >= s[0] && p < s[1] - 300) { if (s[1] >= mp.getDuration() - 1000) ended(); else seek(s[1]); return; }
+            int p = mp.getCurrentPosition(); last = p; heard += 1000;
+            RunService run = RunService.live;
+            if (run != null && run.id != ranFor && heard >= 30000) { ranFor = run.id; Song s = song(); net.execute(() -> Db.get(MusicService.this).ran(run.id, s)); }
+            if (!counted && Taste.liked(heard, song().dur)) { counted = true; taste(Taste.PLAY); }
+            if (++ticks % 5 == 0) keep();
+            for (long[] s : skips) if (p >= s[0] && p < s[1] - 300) { if (s[1] >= mp.getDuration() - 1000) ended(); else { jumped = s; android.util.Log.d("jejak", "lewati " + s[0] + "-" + s[1]); seek(s[1]); } return; }
             ahead();
         }
     };
+
+    private long ranFor = -1;                      // lari yang sudah mencatat lagu ini
+    private long heard; private boolean counted;   // lama lagu ini didengar, dan apakah sudah dihitung suka
+    private void taste(double w) { Song s = song(); if (s.vid != null && Ui.pref(this).getBoolean("ytTaste", true)) net.execute(() -> Db.get(this).ytHeat(s, w)); }
 
     private String prepared, timed;
     private void ahead() {
@@ -283,18 +406,27 @@ public final class MusicService extends Service {
         net.execute(() -> { if (YtCache.ready(this, v) == null) { YtCache.only(now, v); YtCache.open(this, v); } });
     }
 
+    /** Lagu serupa dicampur dengan lagu serupa dari salah satu lagu yang sering didengar, lalu diurutkan menurut kebiasaan. */
+    private List<Song> suited(List<Song> near, Set<String> old) {
+        Db db = Db.get(this); List<List<Song>> src = new ArrayList<>(); src.add(near);
+        List<Song> top = Taste.seeds(db.ytTop(20), Db::artist, 6);
+        if (!top.isEmpty()) try { src.add(YtMusic.radio(this, top.get(new Random().nextInt(top.size())).vid)); } catch (Exception e) { android.util.Log.d("jejak", "selera " + e); }
+        return db.ytMix(src, old, 25);
+    }
+
     /** Antrean hampir habis: sambung dengan lagu serupa. */
     private void fill() {
         filling = true; List<Song> q = queue; String seed = q.get(q.size() - 1).vid;
         if (seed == null) return;               // ujung antrean lagu lokal
+        Set<String> old = new HashSet<>(); for (Song s : q) if (s.vid != null) old.add(s.vid);
         net.execute(() -> {
             try {
-                List<Song> l = YtMusic.radio(this, seed);
+                List<Song> r = YtMusic.radio(this, seed), l = Ui.pref(this).getBoolean("ytTaste", true) ? suited(r, old) : r;
                 h.post(() -> {
                     filling = false; if (queue != q || live != this) return;
                     Set<Long> have = new HashSet<>(); for (Song s : q) have.add(s.id);
                     int n = 0; for (Song s : l) if (have.add(s.id)) { q.add(s); n++; }
-                    if (n == 0) filling = true;
+                    if (n == 0) filling = true; else dirty = true;
                     changed();
                 });
             } catch (Exception e) { h.postDelayed(() -> filling = false, 15000); }
@@ -303,16 +435,24 @@ public final class MusicService extends Service {
 
     private void ended() {
         if (sleepEnd) { sleepEnd = false; ready = false; load(false); return; }
-        if (repeat == 2) { mp.seekTo(0); starts(); changed(); return; }
+        if (repeat == 2) { mp.seekTo(0); heard = 0; counted = false; starts(); changed(); return; }
         if (repeat == 0 && beat <= 0 && at == queue.size() - 1 && song().vid != null) { load(false); return; } // antrean online habis: berhenti, jangan putar ulang diam-diam
         go(1);
     }
 
-    void seek(long ms) { if (ready) { last = ms; mp.seekTo(ms, MediaPlayer.SEEK_CLOSEST_SYNC); changed(); } }
+    /** Putar bagian yang tadi dilewati, dan jangan lewati apa pun lagi di lagu ini untuk seterusnya. */
+    void unskip(long[] s) {
+        skips = new ArrayList<>(); Song x = song(); if (x.vid == null) return;
+        Set<String> l = new HashSet<>(Ui.pref(this).getStringSet("ytNoSkip", new HashSet<>())); l.add(x.vid); Ui.pref(this).edit().putStringSet("ytNoSkip", l).apply();
+        seek(s[0]);
+    }
+
+    // Kalau pengguna sendiri menggeser ke dalam bagian yang biasanya dilewati, biarkan diputar.
+    void seek(long ms) { if (ready) { skips.removeIf(s -> ms >= s[0] && ms < s[1] - 300); last = ms; mp.seekTo(ms, MediaPlayer.SEEK_CLOSEST_SYNC); changed(); } }
     void open(int i) { if (i >= 0 && i < queue.size()) { at = i; load(true); } }
-    void add(List<Song> l, boolean next) { if (next) queue.addAll(at + 1, l); else queue.addAll(l); prepared = null; recent.clear(); changed(); }
-    void cut(int i) { if (i == at || i < 0 || i >= queue.size()) return; queue.remove(i); if (i < at) at--; prepared = null; recent.clear(); changed(); }
-    void mix() { Collections.shuffle(queue.subList(at + 1, queue.size())); prepared = null; recent.clear(); changed(); }
+    void add(List<Song> l, boolean next) { if (next) queue.addAll(at + 1, l); else queue.addAll(l); dirty = true; prepared = null; recent.clear(); changed(); }
+    void cut(int i) { if (i == at || i < 0 || i >= queue.size()) return; queue.remove(i); if (i < at) at--; dirty = true; prepared = null; recent.clear(); changed(); }
+    void mix() { Collections.shuffle(queue.subList(at + 1, queue.size())); dirty = true; prepared = null; recent.clear(); changed(); }
     void repeat(int m) { repeat = m; filling = false; changed(); }
     void sleep(int min) { sleepEnd = min < 0; sleepAt = min > 0 ? System.currentTimeMillis() + min * 60000L : 0; changed(); }
 
@@ -361,7 +501,8 @@ public final class MusicService extends Service {
 
     private void prev() { if (ready && mp.getCurrentPosition() > 4000) { mp.seekTo(0); changed(); } else go(-1); }
 
-    void skip() { go(1); }
+    /** Dilewati sendiri oleh pengguna. Kalau baru sebentar didengar, lagu ini dihitung kurang cocok. */
+    void skip() { if (ready && !counted && heard < 30000) taste(Taste.SKIP); go(1); }
     void before() { prev(); }
     int session() { return mp.getAudioSessionId(); }
 
@@ -401,15 +542,19 @@ public final class MusicService extends Service {
 
     private void changed() {
         if (live != this) return;
+        keep();
         h.removeCallbacks(idle);
         if (!want) h.postDelayed(idle, 20 * 60000L);
         // Layar mati di sela lagu: CPU dan Wi-Fi harus tetap bangun untuk mengambil lagu berikutnya.
         if (want) { wake.acquire(30 * 60000L); if (song().vid != null) wifi.acquire(); } else { if (wake.isHeld()) wake.release(); if (wifi.isHeld()) wifi.release(); }
-        long pos = ready ? mp.getCurrentPosition() : 0;
-        ses.setPlaybackState(new PlaybackState.Builder().setState(!want ? PlaybackState.STATE_PAUSED : ready ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_BUFFERING, pos, Ui.pref(this).getFloat("ytSpeed", 1))
+        long pos = positionMs();
+        PlaybackState.Builder ps = new PlaybackState.Builder().setState(!want ? PlaybackState.STATE_PAUSED : ready ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_BUFFERING, pos, Ui.pref(this).getFloat("ytSpeed", 1))
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT
-                        | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP)
-                .addCustomAction("vol-", "Kecilkan volume", R.drawable.ic_vol_down).addCustomAction("vol+", "Besarkan volume", R.drawable.ic_vol_up).build());
+                        | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP);
+        if (volOpen) ps.addCustomAction("vol-", "Kecilkan volume", R.drawable.ic_vol_down).addCustomAction("vol+", "Besarkan volume", R.drawable.ic_vol_up);
+        else ps.addCustomAction("lirik", noteLyric() ? "Tampilkan judul lagu" : "Tampilkan lirik", noteLyric() ? R.drawable.ic_album : R.drawable.ic_lyric).addCustomAction("volume", "Volume", R.drawable.ic_volume);
+        ses.setPlaybackState(ps.build());
+        sung(); MusicWidget.paint(this);
         getSystemService(NotificationManager.class).notify(2, note());
         if (listener != null) listener.run();
     }
@@ -428,7 +573,7 @@ public final class MusicService extends Service {
 
     private Notification note() {
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(this, "musik").setSmallIcon(R.drawable.ic_music).setColor(Ui.AC).setLargeIcon(art).setContentTitle(song().title).setContentText(status != null ? status : song().artist)
+        return new Notification.Builder(this, "musik").setSmallIcon(R.drawable.ic_music).setColor(Ui.AC).setLargeIcon(art).setContentTitle(noteTop()).setContentText(noteSub())
                 .setContentIntent(open).setVisibility(Notification.VISIBILITY_PUBLIC).setOnlyAlertOnce(true).setShowWhen(false)
                 .addAction(act(R.drawable.ic_prev, "Sebelumnya", "prev", 11))
                 .addAction(act(want ? R.drawable.ic_pause : R.drawable.ic_play, want ? "Jeda" : "Putar", "toggle", 12))
@@ -437,12 +582,13 @@ public final class MusicService extends Service {
     }
 
     void close() {
+        if (live == this) keep();
         live = null; want = false; turn++;
         h.removeCallbacks(idle);
         if (src != null) src.kill();
         YtCache.only();
         stopForeground(STOP_FOREGROUND_REMOVE);
-        stopSelf();
+        stopSelf(); MusicWidget.paint(this);
         if (listener != null) listener.run();
     }
 

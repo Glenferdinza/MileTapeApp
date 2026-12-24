@@ -228,6 +228,10 @@ final class YtUi {
             List<YtMusic.Item> c = new ArrayList<>();
             c.add(jump("Tangga lagu", "FEmusic_charts")); c.add(jump("Rilis baru", "FEmusic_new_releases_albums")); c.add(jump("Genre", "FEmusic_moods_and_genres"));
             c.addAll(home.chips); r.l.add(chips(c));
+            if (mine.size() >= 6) {
+                LinearLayout t = Ui.row(a); t.setPadding(0, Ui.dp(12), Ui.dp(20), 0); t.addView(head("Untukmu"), Ui.w(1));
+                t.addView(chip("Putar semua", false, () -> play(mine, 0, false)), new LinearLayout.LayoutParams(-2, Ui.dp(44))); r.l.add(t); r.l.addAll(mine.subList(0, 6));
+            }
             List<MusicService.Song> rec = Db.get(a).ytRecent();
             if (rec.size() >= 3) { r.l.add("Putar lagi"); r.l.addAll(rec.subList(0, Math.min(4, rec.size()))); }
             r.page(home, false);
@@ -244,16 +248,34 @@ final class YtUi {
 
     private static YtMusic.Item jump(String t, String id) { YtMusic.Item i = new YtMusic.Item(); i.kind = YtMusic.PAGE; i.title = t; i.id = id; return i; }
 
+    private List<MusicService.Song> mine = new ArrayList<>();   // rekomendasi dari kebiasaan memutar
+
+    /** Lagu serupa dari tiga lagu yang sering didengar, artisnya beda-beda. Kosong kalau riwayatnya masih sedikit. */
+    private List<MusicService.Song> forYou() throws Exception {
+        Db db = Db.get(a); List<MusicService.Song> top = db.ytTop(24);
+        if (top.size() < 3 || !a.pref.getBoolean("ytTaste", true)) return new ArrayList<>();
+        List<MusicService.Song> pick = Taste.seeds(top, Db::artist, 6); Collections.shuffle(pick); // tiap kali dimuat, campurannya segar
+        List<List<MusicService.Song>> src = new ArrayList<>(); Exception bad = null;
+        for (MusicService.Song s : pick.subList(0, Math.min(3, pick.size()))) try { src.add(YtMusic.radio(a, s.vid)); } catch (Exception e) { bad = e; }
+        if (src.isEmpty() && bad != null) throw bad;
+        Set<String> skip = new HashSet<>(); for (MusicService.Song s : db.ytRecent()) if (skip.size() < 15) skip.add(s.vid); // yang baru diputar sudah ada di "Putar lagi"
+        return db.ytMix(src, skip, 40);
+    }
+
     private void loadHome() {
         if (homeBusy) return;
         homeBusy = true; homeBad = false;
         if (home == null && a.tab == 2 && a.musicMode == 2 && a.shown) h.post(this::again);
+        List<MusicService.Song>[] got = new List[1];
         go(() -> {
+            Future<List<MusicService.Song>> own = net.submit(this::forYou);
             YtMusic.Page p = YtMusic.browse(a, "FEmusic_home", null);
             try { YtMusic.Page x = YtMusic.browse(a, "FEmusic_explore", null); for (YtMusic.Shelf s : x.shelves) if (s.items.get(0).thumb != null) p.shelves.add(s); } catch (Exception e) { android.util.Log.w("jejak", "explore " + e); }
+            // Ditunggu sebentar supaya daftar tidak bergeser setelah tampil.
+            try { got[0] = own.get(5, TimeUnit.SECONDS); } catch (Exception e) { android.util.Log.w("jejak", "untukmu " + e); }
             return p;
         }, p -> {
-            homeBusy = false;
+            homeBusy = false; if (got[0] != null) mine = got[0];
             if (p != null && !p.empty()) { home = p; homeAt = System.currentTimeMillis(); homePos = null; } else homeBad = home == null;
             again();
         });
@@ -407,6 +429,8 @@ final class YtUi {
         List<MusicService.Song> fav = db.ytFavs(), rec = db.ytRecent();
         a.link(g, "Favorit", fav.size() + " lagu", () -> songs("Favorit", fav, 0, "Ketuk ikon hati di pemutar untuk menyimpan lagu ke sini."));
         a.link(g, "Terakhir diputar", rec.size() + " lagu", () -> songs("Terakhir diputar", rec, 0, "Lagu online yang kamu putar muncul di sini."));
+        List<MusicService.Song> top = db.ytTop(50);
+        a.link(g, "Sering diputar", top.size() + " lagu", () -> songs("Sering diputar", top, 0, "Lagu yang kamu dengarkan paling sedikit separuhnya terkumpul di sini."));
         for (Object[] q : db.ytLists()) a.link(g, (String) q[1], "Playlist buatanmu, " + q[2] + " lagu", () -> songs((String) q[1], db.ytIn((Long) q[0]), (Long) q[0], "Tambahkan lagu lewat menu titik tiga di samping lagu."));
         a.link(g, "Buat playlist", "Kumpulkan lagu untuk satu sesi lari", () -> nameSheet(null));
         r.l.add(g);
@@ -541,17 +565,31 @@ final class YtUi {
         if (MusicService.failure != null && a.shown) { a.toast(MusicService.failure, null, null); MusicService.failure = null; }
         for (FrameLayout m : minis) paintMini(m);
         for (BaseAdapter r : lists) r.notifyDataSetChanged();
+        if (MusicService.jumped != null && a.shown && MusicService.live != null) {
+            long[] j = MusicService.jumped; long id = MusicService.live.song().id; MusicService.jumped = null;
+            a.toast("Bagian bukan musik dilewati, " + Fmt.time(j[0]) + " sampai " + Fmt.time(j[1]), "Dengarkan", () -> { if (MusicService.live != null && MusicService.live.song().id == id) MusicService.live.unskip(j); });
+        }
+        if (openSoon && MusicService.live != null) { openSoon = false; player(0); }
         if (player != null && MusicService.live == null) back(); else if (paint != null) paint.run();
     }
 
+    private boolean openSoon;                  // buka pemutar begitu antrean terakhir selesai disiapkan
+
+    /** Buka pemutar, atau siapkan antrean terakhir lalu buka. @return false kalau belum ada lagu */
+    boolean show() { if (MusicService.live != null) { player(0); return true; } return openSoon = MusicService.resume(a, false); }
+
     private void paintMini(FrameLayout box) {
-        box.removeAllViews(); MusicService m = MusicService.live; if (m == null) return;
-        MusicService.Song s = m.song(); LinearLayout l = Ui.row(a); l.setBackground(Ui.round(Ui.fg, 20)); l.setPadding(Ui.dp(8), 0, Ui.dp(6), 0);
+        box.removeAllViews(); MusicService m = MusicService.live; MusicService.Saved old = m == null ? MusicService.saved(a) : null; if (m == null && old == null) return;
+        MusicService.Song s = m != null ? m.song() : old.song(); LinearLayout l = Ui.row(a); l.setBackground(Ui.round(Ui.fg, 20)); l.setPadding(Ui.dp(8), 0, Ui.dp(6), 0);
         LinearLayout t = Ui.row(a);
         if (s.thumb != null) { ImageView im = new ImageView(a); im.setScaleType(ImageView.ScaleType.CENTER_CROP); im.setBackgroundColor(Ui.a(Ui.bg, 40)); MainActivity.clip(im, 12); Art.into(im, s.thumb, Ui.dp(52)); t.addView(im, new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(48))); }
-        LinearLayout c = Ui.col(a); c.addView(MainActivity.one(Ui.tv(a, s.title, 16, Ui.semi, Ui.bg))); c.addView(MainActivity.one(Ui.tv(a, m.status != null ? m.status : s.artist, 14, Ui.reg, Ui.a(Ui.bg, 185))), Ui.lp(-1, -2, 0, 2, 0, 0));
-        LinearLayout.LayoutParams p = Ui.w(1); p.leftMargin = Ui.dp(10); t.addView(c, p); t.setOnClickListener(v -> player(0)); t.setContentDescription("Buka pemutar, " + s.title); Ui.role(t, "android.widget.Button");
+        LinearLayout c = Ui.col(a); c.addView(MainActivity.one(Ui.tv(a, s.title, 16, Ui.semi, Ui.bg))); c.addView(MainActivity.one(Ui.tv(a, m != null && m.status != null ? m.status : s.artist, 14, Ui.reg, Ui.a(Ui.bg, 185))), Ui.lp(-1, -2, 0, 2, 0, 0));
+        LinearLayout.LayoutParams p = Ui.w(1); p.leftMargin = Ui.dp(10); t.addView(c, p); t.setOnClickListener(v -> show()); t.setContentDescription("Buka pemutar, " + s.title); Ui.role(t, "android.widget.Button");
         l.addView(t, new LinearLayout.LayoutParams(0, -1, 1));
+        if (m == null) { // belum jalan lagi sejak aplikasi dibuka: lanjutkan dari posisi terakhir
+            l.addView(a.tool(R.drawable.ic_play, "Lanjutkan musik", Ui.bg, () -> MusicService.resume(a, true)), new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(64)));
+            box.addView(l, new FrameLayout.LayoutParams(-1, Ui.dp(64))); return;
+        }
         l.addView(a.tool(R.drawable.ic_volume, "Volume musik", Ui.bg, a::volume), new LinearLayout.LayoutParams(Ui.dp(44), Ui.dp(64)));
         l.addView(a.tool(m.playing() ? R.drawable.ic_pause : R.drawable.ic_play, m.playing() ? "Jeda musik" : "Putar musik", Ui.bg, m::toggle), new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(64)));
         l.addView(a.tool(R.drawable.ic_next, "Lagu berikutnya", Ui.bg, m::skip), new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(64)));
@@ -571,8 +609,7 @@ final class YtUi {
         LinearLayout top = Ui.row(a); top.setPadding(Ui.dp(8), 0, Ui.dp(8), 0);
         top.addView(a.tool(R.drawable.ic_down, "Tutup pemutar", Ui.fg, this::back), new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(48)));
         FrameLayout body = new FrameLayout(a); int[] mode = {mode0}; Runnable[] fill = new Runnable[1];
-        LinearLayout.LayoutParams sp = Ui.w(1); sp.leftMargin = sp.rightMargin = Ui.dp(4);
-        top.addView(a.seg(new String[]{"Lagu", "Lirik", "Antrean"}, mode0, k -> { mode[0] = k; fill[0].run(); }), sp);
+        top.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
         top.addView(a.tool(R.drawable.ic_more, "Pilihan", Ui.fg, this::options), new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(48)));
         pg.addView(top); pg.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
 
@@ -600,6 +637,23 @@ final class YtUi {
                 a.tool(R.drawable.ic_prev, "Lagu sebelumnya", Ui.fg, () -> { if (MusicService.live != null) MusicService.live.before(); }), pp, a.tool(R.drawable.ic_next, "Lagu berikutnya", Ui.fg, () -> { if (MusicService.live != null) MusicService.live.skip(); }), rep};
         for (int i = 0; i < bs.length; i++) { if (i > 0) c.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1)); int z = Ui.dp(i == 2 ? 72 : 56); c.addView(bs[i], new LinearLayout.LayoutParams(z, z)); }
         pg.addView(c, Ui.lp(-1, -2, 0, 4, 0, 0));
+
+        // Sampul diganti lirik atau antrean, dan tombol yang sama mengembalikannya. Letaknya di bawah supaya terjangkau ibu jari.
+        LinearLayout sw = Ui.row(a); sw.setPadding(Ui.dp(24), Ui.dp(8), Ui.dp(24), 0);
+        TextView[] tb = new TextView[2]; String[] tn = {"Lirik", "Antrean"}; int[] ti = {R.drawable.ic_lyric, R.drawable.ic_list};
+        Runnable look = () -> {
+            for (int i = 0; i < 2; i++) {
+                boolean on = mode[0] == i + 1; int k = on ? Ui.bg : Ui.fg; tb[i].setText(on ? "Album" : tn[i]); tb[i].setTextColor(k); tb[i].setBackground(Ui.round(on ? Ui.fg : Ui.a(Ui.fg, 22), 14));
+                android.graphics.drawable.Drawable d = a.getDrawable(on ? R.drawable.ic_album : ti[i]).mutate(); d.setTint(k); d.setBounds(0, 0, Ui.dp(20), Ui.dp(20)); tb[i].setCompoundDrawablesRelative(d, null, null, null);
+                tb[i].setContentDescription(on ? "Kembali ke sampul album" : "Tampilkan " + tn[i].toLowerCase(Locale.ROOT));
+            }
+        };
+        for (int i = 0; i < 2; i++) {
+            int k = i + 1; TextView x = tb[i] = Ui.tv(a, tn[i], 16, Ui.med, Ui.fg); x.setGravity(Gravity.CENTER); x.setCompoundDrawablePadding(Ui.dp(8));
+            LinearLayout w = Ui.row(a); w.setGravity(Gravity.CENTER); x.setPadding(Ui.dp(18), 0, Ui.dp(20), 0); w.addView(x, new LinearLayout.LayoutParams(-2, Ui.dp(48)));
+            x.setOnClickListener(v -> { mode[0] = mode[0] == k ? 0 : k; look.run(); fill[0].run(); }); Ui.role(x, "android.widget.Button"); Ui.press(x); sw.addView(w, Ui.w(1));
+        }
+        look.run(); pg.addView(sw);
 
         long[] cur = {Long.MIN_VALUE}; int[] was = {-1, -1}; Runnable[] sec = new Runnable[1];
         fill[0] = () -> {
@@ -649,7 +703,7 @@ final class YtUi {
             List<TextView> v = new ArrayList<>(); long[] touch = {0};
             sc.setOnTouchListener((x, e) -> { touch[0] = SystemClock.uptimeMillis(); return false; });
             for (Lyrics.Line q : r.lines) {
-                TextView t = Ui.tv(a, q.text.isEmpty() ? " " : q.text, r.synced ? 22 : 18, r.synced ? Ui.semi : Ui.reg, r.synced ? Ui.a(Ui.fg, 120) : Ui.fg); t.setPadding(0, Ui.dp(r.synced ? 8 : 4), 0, Ui.dp(r.synced ? 8 : 4));
+                TextView t = r.synced ? new SungText(a, q.text) : Ui.tv(a, q.text.isEmpty() ? " " : q.text, 18, Ui.reg, Ui.fg); t.setPadding(0, Ui.dp(r.synced ? 8 : 4), 0, Ui.dp(r.synced ? 8 : 4));
                 if (q.timeMs >= 0) t.setOnClickListener(x -> { touch[0] = 0; if (MusicService.live != null) MusicService.live.seek(q.timeMs); });
                 v.add(t); l.addView(t);
             }
@@ -657,9 +711,11 @@ final class YtUi {
             int[] at = {-1};
             if (r.synced) out[0] = () -> {
                 MusicService m = MusicService.live; if (m == null || m.song().id != s.id) return;
-                int i = Lyrics.activeIndex(r.lines, m.positionMs() + 150); if (i == at[0]) return;
-                if (at[0] >= 0) v.get(at[0]).setTextColor(Ui.a(Ui.fg, 120));
-                at[0] = i; if (i < 0) return; v.get(i).setTextColor(Ui.ac());
+                long p = m.positionMs() + 115; int i = Lyrics.activeIndex(r.lines, p);
+                if (i >= 0) { long f = r.lines.get(i).timeMs; ((SungText) v.get(i)).sing(f, Fmt.sing(i + 1 < r.lines.size() ? r.lines.get(i + 1).timeMs - f : 0, r.lines.get(i).text.length()), p, a.pref.getFloat("ytSpeed", 1), m.playing() && !m.buffering()); }
+                if (i == at[0]) return;
+                for (int k = 0; k < v.size(); k++) if (k != i) ((SungText) v.get(k)).rest(k < i);
+                at[0] = i; if (i < 0) return;
                 // Jangan rebut guliran dari jari: ikut lagi setelah 4 detik tidak disentuh.
                 if (SystemClock.uptimeMillis() - touch[0] > 4000) { int y = Math.max(0, v.get(i).getTop() - sc.getHeight() / 3); if (ValueAnimator.areAnimatorsEnabled()) sc.smoothScrollTo(0, y); else sc.scrollTo(0, y); }
             };

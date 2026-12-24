@@ -79,6 +79,9 @@ public final class Fmt {
     }
     private static String plain(String s) { return s == null ? "" : s.toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", ""); }
 
+    /** Perkiraan lama satu baris lirik dinyanyikan: dari panjang teksnya, tapi tidak lewat dari baris berikutnya. gap <= 0 = baris terakhir. */
+    public static long sing(long gap, int chars) { long t = Math.max(900, chars * 95L); return gap > 0 ? Math.min(gap, t) : t; }
+
     /** Apakah versi a lebih baru dari b. Dibandingkan per angka, jadi 1.10 lebih baru dari 1.9.2. */
     public static boolean newer(String a, String b) {
         String[] x = a.split("\\."), y = b.split("\\.");

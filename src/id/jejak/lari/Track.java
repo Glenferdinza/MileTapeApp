@@ -32,13 +32,14 @@ final class Track extends View {
         return new double[]{(a + b) / 2, (l + r) / 2, my, mx, Math.max(60, (r - l) * mx), Math.max(60, (b - a) * my)};
     }
 
-    static void draw(Canvas c, List<RunEngine.Pt> pts, float l, float t, float r, float b, float w, int fg, int bg, boolean live) {
+    static void draw(Canvas c, List<RunEngine.Pt> pts, float l, float t, float r, float b, float w, int fg, int bg, boolean live) { draw(c, pts, l, t, r, b, w, fg, bg, live, Ui.AC); }
+    static void draw(Canvas c, List<RunEngine.Pt> pts, float l, float t, float r, float b, float w, int fg, int bg, boolean live, int line) {
         if (pts.isEmpty() || r <= l || b <= t) return;
         double[] x = box(pts);
         double s = Math.min((r - l) / x[4], (b - t) / x[5]);
         float cx = (l + r) / 2, cy = (t + b) / 2, px = 0, py = 0;
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(w); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(Ui.AC);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(w); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(line);
         Path path = new Path();
         int seg = -1;
         for (int i = 0; i < pts.size(); i++) {

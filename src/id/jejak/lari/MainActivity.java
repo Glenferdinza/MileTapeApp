@@ -74,6 +74,7 @@ public final class MainActivity extends Activity {
         super.onCreate(b);
         Ui.init(this);
         pref = Ui.pref(this);
+        MapView.vivid = pref.getBoolean("petaWarna", true);
         if (!pref.contains("v14")) { SharedPreferences.Editor e = pref.edit().putBoolean("v14", true); if (pref.getBoolean("planOn", false)) e.putInt("target", PLAN); e.apply(); }
         target = pref.getInt("target", 0);
         if (b != null) { tab = b.getInt("tab"); onbStep = b.getInt("onb"); onbPick = b.getInt("onbPick", -1); }
@@ -110,13 +111,14 @@ public final class MainActivity extends Activity {
         if (!pref.getBoolean("onb", false) && RunService.live == null) onboard(onbStep, 0);
         if (shown) syncRun();
         shortcut();
-        prepAsked |= PREP.equals(getIntent().getAction()); updAsked |= Update.OPEN.equals(getIntent().getAction()); setIntent(new Intent());
+        musicAsked |= MUSIC.equals(getIntent().getAction()); prepAsked |= PREP.equals(getIntent().getAction()); updAsked |= Update.OPEN.equals(getIntent().getAction()); setIntent(new Intent());
         if (shown) asked(); // saat aplikasi baru dibuka, layar selesai dibuat setelah onResume
     }
 
     /** Jalankan yang diminta lewat pintasan atau notifikasi. */
     private void asked() {
         if (prepAsked) { prepAsked = false; prep(); }
+        if (musicAsked) { musicAsked = false; if (onbView == null && !yt.show() && recView == null) go(2); }
         if (updAsked) { updAsked = false; if (recView == null && onbView == null) updateSheet(); }
         else lookUpdate();
     }
@@ -124,11 +126,14 @@ public final class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         if (Update.OPEN.equals(i.getAction())) updAsked = true;
+        if (MUSIC.equals(i.getAction())) musicAsked = true;
         if (PREP.equals(i.getAction())) prepAsked = true; // dijalankan di onResume, saat aplikasi sudah di depan
     }
 
     // ---------- Siapkan GPS ----------
     static final String PREP = "id.jejak.lari.PREP";
+    static final String MUSIC = "id.jejak.lari.MUSIK";   // dari widget musik
+    private boolean musicAsked;
     private boolean prepAsked;
     private long coldAt;                     // kapan pemanasan GPS terakhir dimulai karena data orbit basi
 
@@ -1327,7 +1332,10 @@ public final class MainActivity extends Activity {
         View v = recView; recView = null;
         setShowWhenLocked(false);
         go(tab);
-        if (id >= 0) { openDetail(id); if (v != null) root.removeView(v); shoeWarn(id); earned(id); }
+        if (id >= 0) { openDetail(id); if (v != null) root.removeView(v); shoeWarn(id); earned(id);
+            Db.Run r = Db.get(this).run(id); // lari pendek tidak punya cukup rute untuk ditayangkan
+            if (r != null && r.dist > 300 && fly == null && pref.getBoolean("putarUlang", true) && ValueAnimator.areAnimatorsEnabled()) { List<RunEngine.Pt> q = Db.get(this).points(id); if (q.size() > 1) fly = new FlyUi(this, r, q); }
+        }
         else { if (v != null) slideOut(v); toast("Kurang dari 20 meter, tidak disimpan", null, null); }
     }
 
@@ -1548,11 +1556,15 @@ public final class MainActivity extends Activity {
         f.setBackgroundColor(Ui.bg); f.setClickable(true);
         LinearLayout pg = Ui.col(this);
         FrameLayout mf = new FrameLayout(this);
-        MapView map = new MapView(this); map.still = true; map.pts = pts; map.padTop = topIn; map.fit(pts); map.setContentDescription("Peta rute, ketuk untuk memperbesar");
+        MapView map = new MapView(this); map.still = true; map.pts = pts; map.padTop = topIn; map.padBottom = Ui.dp(64); map.fit(pts); map.setContentDescription("Peta rute, ketuk untuk memperbesar");
         map.setOnClickListener(v -> bigMap(pts));
         mf.addView(map, new FrameLayout.LayoutParams(-1, -1));
         TextView cr = Ui.tv(this, MapStore.CREDIT, 11, Ui.reg, Ui.a(Ui.fg, 200)); cr.setShadowLayer(3, 0, 0, Ui.bg);
         FrameLayout.LayoutParams crp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM); crp.setMargins(Ui.dp(20), 0, 0, Ui.dp(8)); mf.addView(cr, crp);
+        if (pts.size() > 1 && r.dist > 100) {
+            TextView re = Ui.button(this, "Putar ulang rute", Ui.over(), Ui.fg, 48); re.setTextSize(15); re.setPadding(Ui.dp(18), 0, Ui.dp(18), 0); re.setOnClickListener(v -> { if (fly == null) fly = new FlyUi(this, r, pts); });
+            FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(-2, Ui.dp(48), Gravity.BOTTOM | Gravity.END); rp.setMargins(0, 0, Ui.dp(16), Ui.dp(34)); mf.addView(re, rp);
+        }
         pg.addView(mf, new LinearLayout.LayoutParams(-1, topIn + Ui.dp(pts.isEmpty() ? 60 : 330)));
         if (pts.isEmpty()) mf.removeAllViews();
         LinearLayout l = Ui.col(this); l.setPadding(Ui.dp(20), Ui.dp(18), Ui.dp(20), 0); pg.addView(l);
@@ -1653,7 +1665,7 @@ public final class MainActivity extends Activity {
         FrameLayout foot = new FrameLayout(this); foot.setBackgroundColor(Ui.bg);
         foot.setPadding(Ui.dp(20), Ui.dp(10), Ui.dp(20), botIn + Ui.dp(14));
         TextView sh = Ui.button(this, "Bagikan", Ui.AC, Ui.INK, 58); sh.setTextSize(18);
-        sh.setOnClickListener(x -> shareSheet(r, pts, null, false));
+        sh.setOnClickListener(x -> { if (share == null) share = new ShareUi(this, r, pts); });
         foot.addView(sh, new FrameLayout.LayoutParams(-1, Ui.dp(58)));
         f.addView(foot, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         showOver(f);
@@ -1772,34 +1784,7 @@ public final class MainActivity extends Activity {
 
     // ---------- Sheet ----------
 
-    private Db.Run shRun; private List<RunEngine.Pt> shPts; private boolean shStory;
-
-    private void shareSheet(Db.Run r, List<RunEngine.Pt> pts, Bitmap photo, boolean story) {
-        shRun = r; shPts = pts; shStory = story;
-        Bitmap bmp = Share.image(r, pts, photo, story);
-        LinearLayout l = openSheet("Bagikan lari");
-        l.addView(seg(new String[]{"Kiriman 4:5", "Story 9:16"}, story ? 1 : 0, k -> shareSheet(r, pts, photo, k == 1)), Ui.lp(-1, -2, 0, 0, 0, 14));
-        ImageView im = new ImageView(this);
-        im.setImageBitmap(bmp); im.setContentDescription("Pratinjau gambar"); clip(im, 18);
-        GradientDrawable edge = new GradientDrawable(); edge.setStroke(Ui.dp(1), Ui.a(Ui.fg, 70)); edge.setCornerRadius(Ui.dp(18)); im.setForeground(edge);
-        LinearLayout.LayoutParams ip = Ui.lp(story ? Ui.dp(180) : Ui.dp(240), story ? Ui.dp(320) : Ui.dp(300), 0, 0, 0, 14); ip.gravity = Gravity.CENTER_HORIZONTAL;
-        l.addView(im, ip);
-        wide(l, photo == null ? "Pakai foto sendiri" : "Ganti foto", false, () -> pick(new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES), 12));
-        if (photo != null) wide(l, "Tanpa foto", false, () -> shareSheet(r, pts, null, shStory));
-        Runnable fail = () -> toast("Gagal membuat file. Cek sisa penyimpanan HP.", null, null);
-        TextView a = Ui.button(this, "Gambar untuk WhatsApp atau Instagram", Ui.AC, Ui.INK, 56);
-        a.setOnClickListener(v -> { closeSheet(); Share.png(this, r, bmp, fail); });
-        l.addView(a, Ui.lp(-1, Ui.dp(56), 0, 10, 0, 0));
-        TextView g = Ui.button(this, "File GPX untuk Strava", Ui.a(Ui.fg, 30), Ui.fg, 56);
-        g.setOnClickListener(v -> { closeSheet(); Share.gpx(this, r, pts, 0, fail); });
-        l.addView(g, Ui.lp(-1, Ui.dp(56), 0, 10, 0, 0));
-        if (r.dist > 1000) {
-            TextView t = Ui.button(this, "GPX tanpa 200 m awal dan akhir", Ui.a(Ui.fg, 30), Ui.fg, 56);
-            t.setOnClickListener(v -> { closeSheet(); Share.gpx(this, r, pts, 200, fail); });
-            l.addView(t, Ui.lp(-1, Ui.dp(56), 0, 10, 0, 0));
-            l.addView(Ui.tv(this, "File GPX berisi koordinat asli. Pilihan terakhir menyembunyikan lokasi rumahmu.", 14, Ui.reg, Ui.dim()), Ui.lp(-1, -2, 4, 12, 4, 0));
-        }
-    }
+    ShareUi share; FlyUi fly;
 
     private void message(String title, String text, String yes, Runnable onYes, String no, Runnable onNo) {
         LinearLayout l = openSheet(title);
@@ -1923,8 +1908,18 @@ public final class MainActivity extends Activity {
                 toggle(g, "Mulai dari Favorit online", "Pakai lagu Favorit di Koleksi, bukan lagu di HP", "autoOnline", false, null);
                 toggle(g, "Ikut ritme lari", "Lagu berikutnya dipilih yang temponya dekat dengan langkahmu", "rhythm", null);
                 toggle(g, "Radio otomatis", "Antrean online disambung lagu serupa", "ytAuto", null);
+                toggle(g, "Rekomendasi ikut kebiasaan", "Dari lagu yang sering kamu putar atau lewati. Catatannya hanya di HP ini.", "ytTaste", null);
+                java.util.function.Consumer<Boolean> re = x -> { if (MusicService.live != null) MusicService.live.words(); MusicWidget.paint(this); };
+                toggle(g, "Lirik di notifikasi", "Baris yang dinyanyikan menggantikan judul lagu", "noteLyric", false, () -> re.accept(true));
+                toggle(g, "Lirik dalam huruf Latin", "Untuk lagu Korea, Jepang, dan Mandarin", "ytLatin", () -> re.accept(true));
+                toggle(g, "Lirik di widget musik", "Kalau mati, widget menampilkan sampul", "wLyric", () -> re.accept(true));
+                stepper(g, "Ukuran lirik widget", "wSize", 16, 12, 24, 2, x -> x + "", () -> MusicWidget.paint(this));
+                link(g, "Pasang widget musik", "Sampul, tombol putar, dan lirik. Tekan lama di layar utama untuk mengubah ukurannya", () -> {
+                    android.appwidget.AppWidgetManager w = android.appwidget.AppWidgetManager.getInstance(this);
+                    if (!w.isRequestPinAppWidgetSupported() || !w.requestPinAppWidget(MusicWidget.name(this), null, null)) toast("Tekan lama layar utama, pilih Widget, lalu Jejak", null, null);
+                });
                 toggle(g, "Samakan volume", "Lagu yang terlalu keras dikecilkan", "ytNorm", null);
-                toggle(g, "Lewati bagian bukan musik", "Obrolan dan iklan di video musik, data dari SponsorBlock", "ytSkip", null);
+                toggle(g, "Lewati bagian bukan musik", "Obrolan dan iklan di video musik, data dari SponsorBlock", "ytSkip", false, null);
                 toggle(g, "Hemat kuota", "Sekitar 0,4 MB per menit, suara lebih tipis", "ytLow", false, null);
                 stepper(g, "Batas cache lagu", "ytCap", 300, 100, 2000, 100, x -> x + " MB", () -> netPool.execute(() -> YtCache.trim(this)));
                 link(g, "Kosongkan cache lagu", String.format(Fmt.ID, "%.0f MB terpakai. Unduhan di HP tidak ikut terhapus", YtCache.size(this) / 1048576.0), () -> { YtCache.clear(this); fillPane(); toast("Cache lagu dikosongkan", null, null); });
@@ -1937,6 +1932,8 @@ public final class MainActivity extends Activity {
                 MapStore m = MapStore.get(this);
                 row(g, "Peta detail tersimpan", Ui.tv(this, String.format(Fmt.ID, "%.1f MB", m.size() / 1048576.0), 15, Ui.reg, Ui.dim()));
                 stepper(g, "Batas ruang", "mapCap", 50, 10, 300, 10, x -> x + " MB", () -> netPool.execute(m::trim));
+                toggle(g, "Peta berwarna", "Air biru dan taman hijau. Kalau mati, peta satu warna", "petaWarna", () -> { MapView.vivid = pref.getBoolean("petaWarna", true); MapView.refresh(); });
+                toggle(g, "Putar ulang rute setelah lari", "Tayangan singkat dari awal sampai akhir", "putarUlang", null);
                 toggle(g, "Unduh lewat data seluler", "Kalau mati, peta diunduh sendiri hanya lewat Wi-Fi", "mapCell", false, null);
                 link(g, "Unduh peta sekitar sini", "Wilayah 12 x 12 km di sekitar posisimu", () -> {
                     List<Long> need = Double.isNaN(lastLat) ? null : m.around(lastLat, lastLon);
@@ -2050,7 +2047,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private LinearLayout row(LinearLayout g, String t, TextView sub) {
+    LinearLayout row(LinearLayout g, String t, TextView sub) {
         if (g.getChildCount() > 0) { View s = new View(this); s.setBackgroundColor(Ui.line()); g.addView(s, new LinearLayout.LayoutParams(-1, 1)); }
         LinearLayout r = Ui.row(this);
         r.setMinimumHeight(Ui.dp(60)); r.setPadding(0, Ui.dp(11), 0, Ui.dp(11));
@@ -2102,7 +2099,7 @@ public final class MainActivity extends Activity {
         if (t.status == Voice.LOADING) info.setText("Memeriksa suara"); else t.onStatus.run();
     }
 
-    private void pick(Intent i, int code) {
+    void pick(Intent i, int code) {
         try { startActivityForResult(i, code); } catch (ActivityNotFoundException e) { toast("Tidak ada aplikasi File di HP ini", null, null); }
     }
 
@@ -2143,8 +2140,7 @@ public final class MainActivity extends Activity {
     }
 
     private void photo(Uri u) {
-        Db.Run r = shRun; List<RunEngine.Pt> p = shPts; boolean s = shStory;
-        if (r == null) return;
+        if (share == null) return;
         netPool.execute(() -> {
             Bitmap b = null;
             try {
@@ -2154,7 +2150,7 @@ public final class MainActivity extends Activity {
                 });
             } catch (java.io.IOException | RuntimeException e) { android.util.Log.w("jejak", "foto", e); }
             Bitmap q = b;
-            h.post(() -> { if (q == null) toast("Foto ini tidak bisa dibuka", null, null); else if (!isDestroyed()) shareSheet(r, p, q, s); });
+            h.post(() -> { if (q == null) toast("Foto ini tidak bisa dibuka", null, null); else if (share != null && !isDestroyed()) share.photo(q); });
         });
     }
 
@@ -2454,11 +2450,12 @@ public final class MainActivity extends Activity {
         LinearLayout l = Ui.row(this);
         ImageView mi = Ui.icon(this, R.drawable.ic_music, Ui.fg); rIcons.add(mi); l.addView(mi, new LinearLayout.LayoutParams(Ui.dp(28), -1));
         rSong = one(rText("", 16, Ui.med, true));
-        rSong.setOnClickListener(v -> yt.player(0)); rSong.setGravity(Gravity.CENTER_VERTICAL);
+        rSong.setOnClickListener(v -> yt.show()); rSong.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1); p.leftMargin = Ui.dp(8); l.addView(rSong, p);
         rPlay = tool(R.drawable.ic_play, "Putar musik", Ui.fg, () -> {
             if (MusicService.live != null) MusicService.live.toggle();
             else if (extMusic) key(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+            else if (MusicService.resume(this, true)) return;
             else if (audioOk()) playAll(); else askAudio();
         });
         l.addView(rPlay, new LinearLayout.LayoutParams(Ui.dp(52), Ui.dp(52))); rIcons.add(rPlay);
@@ -2482,7 +2479,8 @@ public final class MainActivity extends Activity {
         boolean active = MusicService.otherPlaying(this);
         if (m != null) extMusic = false; else if (active) extMusic = true;
         boolean on = m != null ? m.playing() : active;
-        rSong.setText(m != null ? m.song().title : extMusic ? "Musik dari aplikasi lain" : "Putar musik");
+        MusicService.Saved old = m == null && !extMusic ? MusicService.saved(this) : null;
+        rSong.setText(m != null ? m.song().title : extMusic ? "Musik dari aplikasi lain" : old != null ? old.song().title : "Putar musik");
         rPlay.setImageResource(on ? R.drawable.ic_pause : R.drawable.ic_play); rPlay.setContentDescription(on ? "Jeda musik" : "Putar musik");
     }
 
@@ -2634,7 +2632,7 @@ public final class MainActivity extends Activity {
     void volume() {
         if (volBar != null && volBar.getParent() != null) { toastBox.removeView(volBar); volBar = null; return; }
         toastBox.removeAllViews(); toastBox.bringToFront();
-        int pad = yt.playing() ? Ui.dp(262) + botIn : recView != null ? rPanel.getHeight() + Ui.dp(12) : detail == null && tab == 0 && homePanel != null ? homePanel.getHeight() + Ui.dp(12) : Ui.dp(140) + botIn;
+        int pad = yt.playing() ? Ui.dp(326) + botIn : recView != null ? rPanel.getHeight() + Ui.dp(12) : detail == null && tab == 0 && homePanel != null ? homePanel.getHeight() + Ui.dp(12) : Ui.dp(140) + botIn;
         toastBox.setPadding(Ui.dp(16), 0, Ui.dp(16), pad);
         android.media.AudioManager am = getSystemService(android.media.AudioManager.class); int st = android.media.AudioManager.STREAM_MUSIC;
         LinearLayout l = Ui.row(this); l.setBackground(Ui.round(Ui.fg, 18)); l.setPadding(Ui.dp(4), 0, Ui.dp(4), 0); volBar = l;
@@ -2649,10 +2647,11 @@ public final class MainActivity extends Activity {
             @Override public void onStartTrackingTouch(android.widget.SeekBar x) { drag[0] = true; h.removeCallbacks(hide); }
             @Override public void onStopTrackingTouch(android.widget.SeekBar x) { drag[0] = false; x.setProgress(am.getStreamVolume(st)); stay.run(); }
         });
-        l.addView(tool(R.drawable.ic_vol_down, "Kecilkan volume", Ui.bg, () -> set.accept(am.getStreamVolume(st) - 1)), new LinearLayout.LayoutParams(Ui.dp(56), Ui.dp(60)));
-        l.addView(b, new LinearLayout.LayoutParams(0, Ui.dp(60), 1));
-        l.addView(tool(R.drawable.ic_vol_up, "Besarkan volume", Ui.bg, () -> set.accept(am.getStreamVolume(st) + 1)), new LinearLayout.LayoutParams(Ui.dp(56), Ui.dp(60)));
-        toastBox.addView(l, new FrameLayout.LayoutParams(-1, -2)); stay.run();
+        l.addView(tool(R.drawable.ic_vol_down, "Kecilkan volume", Ui.bg, () -> set.accept(am.getStreamVolume(st) - 1)), new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(56)));
+        l.addView(b, new LinearLayout.LayoutParams(0, Ui.dp(56), 1));
+        l.addView(tool(R.drawable.ic_vol_up, "Besarkan volume", Ui.bg, () -> set.accept(am.getStreamVolume(st) + 1)), new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(56)));
+        // Ringkas di kiri bawah, seluruhnya terjangkau ibu jari kiri.
+        toastBox.addView(l, new FrameLayout.LayoutParams(Ui.dp(250), -2, Gravity.START | Gravity.BOTTOM)); stay.run();
         // Tombol fisik yang masih berfungsi juga menggerakkan bar ini.
         h.postDelayed(new Runnable() { @Override public void run() { if (l.getParent() == null) return; if (!drag[0]) b.setProgress(am.getStreamVolume(st)); h.postDelayed(this, 300); } }, 300);
     }
@@ -2703,7 +2702,7 @@ public final class MainActivity extends Activity {
         if (!Double.isNaN(lastLat)) seen(lastLat, lastLon);
         h.removeCallbacks(tick);
         warm(false); sky(false); netWatch(false); nearby();
-        MapStore.get(this).listener = null; Beat.stop = true; Widget.paint(this);
+        MapStore.get(this).listener = null; Beat.stop = true; if (fly != null) fly.pause(); Widget.paint(this); MusicWidget.paint(this);
         RunService.listener = null; MusicService.listener = null; DownloadService.listener = null;
         if (test != null) { test.close(); test = null; }
         if (RunService.live != null) RunService.live.appVisible(false);
@@ -2717,6 +2716,8 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed() {
         if (sheet != null) { Runnable b = sheetBack; closeSheet(); if (b != null) b.run(); }
         else if (lockView != null) return;
+        else if (fly != null) fly.close();
+        else if (share != null) share.close();
         else if (yt.back()) return;
         else if (recView == null && tab == 2 && musicMode == 1) { musicMode = 0; go(2); }
         else if (onbView != null && recView == null) { if (onbStep > 0) onboard(onbStep - 1, -1); else super.onBackPressed(); }

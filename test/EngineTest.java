@@ -260,6 +260,32 @@ public class EngineTest {
         check("reset satelit", sk.heard == -1 && sk.word().equals("Mencari GPS"), "");
     }
 
+    /** Lagu ditulis "artis/judul". */
+    static void latin() {
+        check("latin korea", Latin.korean("사랑해요 너를").equals("saranghaeyo neoreul") && Latin.korean("좋아 좋다").equals("joa jota") && Latin.korean("한국말 음악").equals("hangungmal eumak") && Latin.korean("설날 같이").equals("seollal gachi"), Latin.korean("사랑해요 너를 좋아 좋다 한국말 음악 설날 같이"));
+        check("latin bahasa", "ko".equals(Latin.lang("사랑 baby")) && "ja".equals(Latin.lang("夜に駆ける")) && "zh".equals(Latin.lang("月亮代表")) && Latin.lang("I want it") == null, "");
+        check("latin rapi", Latin.tidy(" yuèliàng  wǒ de xīn").equals("Yueliang wo de xin") && Latin.split("a 19 b", "19", 3) == null, Latin.tidy("yuèliàng"));
+    }
+    static void taste() {
+        check("lama baris lirik", Fmt.sing(2000, 40) == 2000 && Fmt.sing(9000, 40) == 3800 && Fmt.sing(0, 4) == 900, "");
+        long day = 24 * 3600000L, now = 1000 * day;
+        check("selera luntur separuh dalam 30 hari", Math.abs(Taste.fade(4, now - 30 * day, now) - 2) < 1e-9 && Taste.fade(4, 0, now) == 0 && Taste.fade(4, now + day, now) == 4, "");
+        double h = 0; for (int i = 0; i < 100; i++) h = Taste.add(h, now, now, Taste.PLAY);
+        double k = 0; for (int i = 0; i < 100; i++) k = Taste.add(k, now, now, Taste.SKIP);
+        check("selera ada batasnya", h == 20 && k == -3, h + " dan " + k);
+        check("dihitung suka setelah separuh lagu", Taste.liked(90000, 180000) && !Taste.liked(80000, 180000) && Taste.liked(120000, 600000) && !Taste.liked(60000, 0), "");
+        java.util.function.Function<String, String> who = s -> s.split("/")[0];
+        check("bibit beda artis", Taste.seeds(Arrays.asList("a/1", "a/2", "b/1", "c/1"), who, 2).equals(Arrays.asList("a/1", "b/1")), "");
+        List<String> near = Arrays.asList("x/1", "x/2", "x/3", "y/1", "z/1", "a/9"), other = Arrays.asList("a/8", "y/1", "b/2");
+        Map<String, Double> songs = new HashMap<>(), art = new HashMap<>(); songs.put("x/2", -1.4); art.put("a", 12.0);
+        List<String> r = Taste.blend(Arrays.asList(near, other), s -> s, who, songs, art, new HashSet<>(Arrays.asList("z/1")), 10);
+        check("lagu yang sering dilewati dan yang sudah ada tidak muncul", !r.contains("x/2") && !r.contains("z/1") && r.size() == 6 && new HashSet<>(r).size() == 6, r.toString());
+        check("artis yang sering didengar naik", r.indexOf("a/8") <= 1 && r.indexOf("a/9") < 5, r.toString());
+        check("artis sama tidak berurutan", !who.apply(r.get(0)).equals(who.apply(r.get(1))) && !who.apply(r.get(1)).equals(who.apply(r.get(2))), r.toString());
+        check("tanpa riwayat, urutan asli dipakai", Taste.blend(Arrays.asList(Arrays.asList("p/1", "q/1", "s/1")), s -> s, who, new HashMap<>(), new HashMap<>(), new HashSet<>(), 2).equals(Arrays.asList("p/1", "q/1")), "");
+        check("satu artis saja tetap terisi", Taste.blend(Arrays.asList(Arrays.asList("p/1", "p/2", "p/3")), s -> s, who, new HashMap<>(), new HashMap<>(), new HashSet<>(), 5).size() == 3, "");
+    }
+
     /** Lari 6:00/km lalu ngebut ke 4:30/km: berapa detik sampai pace di layar menyusul (selisih di bawah 10 detik/km). */
     static void pace() {
         RunEngine e = new RunEngine(); e.start(0); Random r = new Random(11);
@@ -288,6 +314,7 @@ public class EngineTest {
             g.onFix(LA, LO + gx / MLON, 100, 5, (float) Math.max(0, v + (v > 0 ? 0.1 * r.nextGaussian() : 0.03)), t, t);
             if (t > 85000 && back == 0 && g.state == RunEngine.RUNNING && Math.abs(g.livePace(t) - 330) < 15) back = t - 85000;
         }
+        latin(); taste();
         check("pace setelah jeda otomatis", back > 0 && back <= 6000, "dekat 5:30 setelah " + back / 1000 + " dtk lanjut lari");
     }
 }

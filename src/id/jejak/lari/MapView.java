@@ -379,8 +379,20 @@ final class MapView extends View {
         p.setTextAlign(Paint.Align.LEFT);
     }
 
+    /** Petak untuk tayangan ulang: yang sudah jadi, atau dipesan dulu. */
+    Bitmap tile(int z, int x, int y, boolean want) { Pic q = pic(z, x, y, gen, want); return q == null ? null : q.b; }
+    /** Sama, tapi langsung digambar di thread pemanggil. Untuk pembuat video. */
+    Bitmap now(int z, int x, int y, boolean want) { Pic q = pic(z, x, y, gen, false); if (q == null) pics.put(id(z, x, y, gen), q = paint(z, x, y)); return q.b; }
+
+    /** Ketajaman petak. Tayangan ulang butuh puluhan petak sekaligus, jadi memakai yang lebih kecil supaya muat di cache. */
+    float fine = 1;
+
+    /** Peta berwarna atau tiga warna. */
+    static boolean vivid = true;
+    private long id(int z, int x, int y, int g) { return (fine < 1 ? 1L : 0L) << 62 | (vivid ? 1L : 0L) << 61 | (Ui.bg == Ui.INK ? 0L : 1L) << 60 | (long) (g & 0xFFF) << 47 | MapStore.key(z, x, y); }
+
     private Pic pic(int z, int x, int y, int g, boolean make) {
-        long k = (Ui.bg == Ui.INK ? 0L : 1L) << 60 | (long) (g & 0xFFF) << 47 | MapStore.key(z, x, y);
+        long k = id(z, x, y, g);
         Pic q = pics.get(k);
         if (q != null || !make) return q;
         if (making.add(k)) art.execute(() -> {
@@ -391,9 +403,9 @@ final class MapView extends View {
     }
 
     private Pic paint(int z, int x, int y) {
-        int size = Math.round(side);
-        Pic o = new Pic(); o.b = Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565);
-        Canvas c = new Canvas(o.b); c.drawColor(Ui.bg);
+        int size = Math.round(side), px = Math.round(size * fine);
+        Pic o = new Pic(); o.b = Bitmap.createBitmap(px, px, Bitmap.Config.RGB_565);
+        Canvas c = new Canvas(o.b); c.drawColor(Ui.bg); if (fine < 1) c.scale(px / (float) size, px / (float) size);
         int src = z >= 13 ? 14 : z >= 11 ? 12 : z >= 9 ? 9 : z >= 7 ? 7 : 5;
         if (z >= src) part(o, c, z, x, y, src, x >> z - src, y >> z - src, size);
         else { int up = src - z, m = 1 << up; for (int i = 0; i < m * m; i++) part(o, c, z, x, y, src, (x << up) + i % m, (y << up) + i / m, size); }
@@ -437,6 +449,17 @@ final class MapView extends View {
     }
 
     private static int color(int kind) {
+        // Jalan sengaja lebih kalem dari garis lari, yang selalu kuning bertepi tinta.
+        if (vivid) { boolean dark = Ui.bg == Ui.INK; switch (kind) {
+            case MapTile.WATER: case MapTile.STREAM: return dark ? 0xFF17465F : 0xFFA6D3EA;
+            case MapTile.GREEN: return dark ? 0xFF1B4030 : 0xFFC5E3B8;
+            case MapTile.PATH: return dark ? 0xFF6B5B45 : 0xFFCDB997;
+            case MapTile.BIG: return dark ? 0xFF7A5648 : 0xFFF0B9A2;
+            case MapTile.MID: return dark ? 0xFF56606C : 0xFFC3C9D4;
+            case MapTile.RAIL: return dark ? 0xFF5C5578 : 0xFFB3A9CF;
+            case MapTile.BORDER: return dark ? 0xFF7A6A8C : 0xFFA596B8;
+            default: return dark ? 0xFF3F4A52 : 0xFFD8DCE0;
+        } }
         switch (kind) {
             case MapTile.WATER: case MapTile.STREAM: return mix(Ui.fg, 36);
             case MapTile.GREEN: return mix(Ui.fg, 16);

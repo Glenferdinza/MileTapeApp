@@ -11,12 +11,12 @@ import java.io.*;
 public final class FilesProvider extends ContentProvider {
     private File file(Uri u) throws FileNotFoundException {
         String n = u.getLastPathSegment();
-        if (n == null || !n.matches("[A-Za-z0-9-]+\\.(png|gpx)")) throw new FileNotFoundException();
+        if (n == null || !n.matches("[A-Za-z0-9-]+\\.(png|gpx|mp4)")) throw new FileNotFoundException();
         return new File(new File(getContext().getCacheDir(), "share"), n);
     }
 
     @Override public boolean onCreate() { return true; }
-    @Override public String getType(Uri u) { return String.valueOf(u).endsWith(".png") ? "image/png" : "application/gpx+xml"; }
+    @Override public String getType(Uri u) { return String.valueOf(u).endsWith(".mp4") ? "video/mp4" : String.valueOf(u).endsWith(".png") ? "image/png" : "application/gpx+xml"; }
 
     @Override public ParcelFileDescriptor openFile(Uri u, String mode) throws FileNotFoundException {
         if (!"r".equals(mode)) throw new FileNotFoundException();

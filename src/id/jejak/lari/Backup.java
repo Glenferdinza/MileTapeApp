@@ -33,7 +33,8 @@ final class Backup {
             for (Db.Run r : runs) {
                 w.beginObject().name("started").value(r.started).name("dist").value(r.dist).name("moving").value(r.moving)
                         .name("batt0").value(r.batt0).name("batt1").value(r.batt1)
-                        .name("feel").value(r.feel).name("note").value(r.note).name("shoe").value(r.shoe).name("spm").value(r.spm).name("points").beginArray();
+                        .name("feel").value(r.feel).name("note").value(r.note).name("shoe").value(r.shoe).name("spm").value(r.spm).name("songs"); songs(w, db.ran(r.id));
+                w.name("points").beginArray();
                 for (RunEngine.Pt p : db.points(r.id)) {
                     w.beginArray().value(p.seg).value(p.lat).value(p.lon);
                     if (Double.isNaN(p.alt)) w.nullValue(); else w.value(p.alt);
@@ -119,6 +120,7 @@ final class Backup {
                         db.finish(id, pts, r.dist, r.moving, r.batt1);
                         db.extra(id, r.feel, r.note, shoe.getOrDefault(r.shoe, 0L));
                         if (r.spm > 0) db.spm(id, r.spm);
+                        for (MusicService.Song s : r.songs) db.ran(id, s);
                         added++;
                     }
                     j.endArray(); ended = true;
@@ -164,6 +166,7 @@ final class Backup {
             case "feel": r.feel = Math.max(0, Math.min(3, j.nextInt())); break;
             case "note": r.note = j.nextString(); break;
             case "spm": r.spm = Math.max(0, Math.min(300, j.nextInt())); break;
+            case "songs": r.songs = songs(j); break;
             case "shoe": r.shoe = j.nextLong(); break;
             case "points":
                 j.beginArray();

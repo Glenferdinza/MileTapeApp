@@ -49,10 +49,16 @@ final class Lyrics {
             } catch (IOException ignored) { }
         }
 
-        if (obj == null || !hasLyrics(obj)) {
+        // Lirik polos masih boleh diganti versi berwaktu dari rekaman yang sama panjang.
+        if (obj == null || nonEmpty(obj.optString("syncedLyrics", "")).isEmpty()) {
             String q = (t + " " + a).trim();
             if (!q.isEmpty()) {
-                JSONArray arr = new JSONArray(get("https://lrclib.net/api/search?q=" + enc(q)));
+                JSONArray arr = new JSONArray(); try { arr = new JSONArray(get("https://lrclib.net/api/search?q=" + enc(q))); } catch (IOException e) { if (obj == null) throw e; }
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject cand = arr.optJSONObject(i);
+                    if (cand != null && !nonEmpty(cand.optString("syncedLyrics", "")).isEmpty() && durationSec > 0 && Math.abs(cand.optDouble("duration", 0) - durationSec) <= 3) { obj = cand; break; }
+                }
+                if (obj == null || !hasLyrics(obj))
                 for (int i = 0; i < arr.length(); i++) {
                     JSONObject cand = arr.optJSONObject(i);
                     if (cand != null && hasLyrics(cand)) { obj = cand; break; }
@@ -65,8 +71,53 @@ final class Lyrics {
         return parseObj(obj);
     }
 
-    /** LRCLIB dulu karena ada stempel waktunya, lalu lirik polos dari YouTube Music. */
     static Result fetch(Context c, MusicService.Song s, boolean force) throws IOException, JSONException {
+        Result r = raw(c, s, force);
+        if (r != null && Ui.pref(c).getBoolean("ytLatin", true)) latin(c, r, new File(cacheFile(c, s.title, s.artist).getPath() + ".latin"));
+        return r;
+    }
+
+    private static final String SEP = "19810823";
+    /** Lirik Korea, Jepang, dan Mandarin ke huruf Latin. Korea dihitung di HP. Kanji dan Hanzi butuh kamus, jadi lewat Google Terjemahan seperti ytm-rs, lalu disimpan. */
+    private static void latin(Context c, Result r, File f) {
+        StringBuilder all = new StringBuilder(); for (Line l : r.lines) all.append(l.text).append('\n');
+        String lang = Latin.lang(all.toString()); if (lang == null) return;
+        JSONObject have = new JSONObject(); try { if (f.exists()) have = new JSONObject(readFile(f)); } catch (IOException | JSONException ignored) { }
+        List<String> ask = new ArrayList<>();
+        if (!lang.equals("ko")) for (Line l : r.lines) if (Latin.lang(l.text) != null && !have.has(l.text) && !ask.contains(l.text)) ask.add(l.text);
+        try {
+            for (int i = 0; i < ask.size(); i += 40) {
+                List<String> q = ask.subList(i, Math.min(ask.size(), i + 40)); String[] a = Latin.split(google(lang.equals("zh") ? "zh-CN" : lang, String.join("\n" + SEP + "\n", q)), SEP, q.size());
+                if (a != null) for (int k = 0; k < a.length; k++) if (!a[k].trim().isEmpty()) have.put(q.get(k), Latin.tidy(a[k]));
+            }
+            if (!ask.isEmpty()) writeFile(f, have.toString());
+        } catch (IOException | JSONException e) { android.util.Log.w("jejak", "latin " + e); }
+        for (int i = 0; i < r.lines.size(); i++) {
+            Line l = r.lines.get(i); String g = Latin.lang(l.text); if (g == null) continue;
+            String t = have.optString(l.text, "");
+            if (t.isEmpty()) { t = Latin.korean(l.text); if (!lang.equals("ko")) t = icu(t, lang); t = Latin.tidy(t); }
+            r.lines.set(i, new Line(l.timeMs, t));
+        }
+    }
+    /** Cadangan tanpa internet. Kanji Jepang dibiarkan, karena kamus Android membacanya sebagai Mandarin. */
+    private static String icu(String s, String lang) {
+        try { return android.icu.text.Transliterator.getInstance(lang.equals("zh") ? "Han-Latin" : "Katakana-Latin; Hiragana-Latin").transliterate(s); } catch (RuntimeException e) { return s; }
+    }
+    private static String google(String lang, String q) throws IOException, JSONException {
+        HttpURLConnection c = (HttpURLConnection) new URL("https://translate.googleapis.com/translate_a/single").openConnection();
+        c.setConnectTimeout(8000); c.setReadTimeout(12000); c.setRequestMethod("POST"); c.setDoOutput(true); c.setRequestProperty("User-Agent", "Mozilla/5.0");
+        try {
+            try (OutputStream o = c.getOutputStream()) { o.write(("client=gtx&sl=" + lang + "&tl=en&dt=rm&q=" + enc(q)).getBytes(StandardCharsets.UTF_8)); }
+            if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
+            StringBuilder b = new StringBuilder(); try (Reader r = new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8)) { char[] x = new char[4096]; for (int n; (n = r.read(x)) > 0; ) b.append(x, 0, n); }
+            JSONArray a = new JSONArray(b.toString()).optJSONArray(0); StringBuilder t = new StringBuilder();
+            for (int i = 0; a != null && i < a.length(); i++) { JSONArray p = a.optJSONArray(i); if (p != null && !p.isNull(3)) t.append(p.optString(3)); }
+            return t.toString();
+        } finally { c.disconnect(); }
+    }
+
+    /** LRCLIB dulu karena ada stempel waktunya, lalu lirik polos dari YouTube Music. */
+    private static Result raw(Context c, MusicService.Song s, boolean force) throws IOException, JSONException {
         IOException bad = null; Result r = null;
         try { r = fetch(c, s.title, s.artist, (int) (s.dur / 1000), force); } catch (IOException e) { bad = e; }
         if (r != null || s.vid == null) { if (bad != null) throw bad; return r; }

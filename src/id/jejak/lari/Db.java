@@ -13,7 +13,7 @@ final class Db extends SQLiteOpenHelper {
         long id, started, moving, best1, best5;
         double dist;
         int batt0, batt1;
-        String thumb, note;
+        String thumb, note; List<MusicService.Song> songs = java.util.Collections.emptyList(); // songs hanya untuk cadangan
         int feel;                              // 0 kosong, 1 ringan, 2 sedang, 3 berat
         long shoe;
         int spm;                               // langkah per menit rata-rata, 0 kalau tidak tercatat
@@ -28,7 +28,7 @@ final class Db extends SQLiteOpenHelper {
     private static Db one;
     static synchronized Db get(Context c) { return one == null ? one = new Db(c.getApplicationContext()) : one; }
 
-    private Db(Context c) { super(c, "jejak.db", null, 5); setWriteAheadLoggingEnabled(true); }
+    private Db(Context c) { super(c, "jejak.db", null, 7); setWriteAheadLoggingEnabled(true); }
 
     private static final String SHOES = "CREATE TABLE shoes(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, base REAL DEFAULT 0, lim INTEGER DEFAULT 500, retired INTEGER DEFAULT 0)";
 
@@ -36,7 +36,7 @@ final class Db extends SQLiteOpenHelper {
         d.execSQL("CREATE TABLE runs(id INTEGER PRIMARY KEY AUTOINCREMENT, started INTEGER, dist REAL DEFAULT 0, moving INTEGER DEFAULT 0,"
                 + "done INTEGER DEFAULT 0, deleted INTEGER DEFAULT 0, batt0 INTEGER, batt1 INTEGER DEFAULT -1, best1 INTEGER DEFAULT -1,"
                 + "best5 INTEGER DEFAULT -1, target REAL DEFAULT 0, thumb TEXT, iv TEXT, feel INTEGER DEFAULT 0, note TEXT, shoe INTEGER DEFAULT 0, spm INTEGER DEFAULT 0, sig TEXT)");
-        d.execSQL(SHOES); v4(d); v5(d);
+        d.execSQL(SHOES); v4(d); v5(d); v6(d); v7(d);
         d.execSQL("CREATE TABLE points(run INTEGER, seg INTEGER, lat REAL, lon REAL, alt REAL, wall INTEGER, d REAL, m INTEGER)");
         d.execSQL("CREATE INDEX pr ON points(run)");
     }
@@ -65,6 +65,26 @@ final class Db extends SQLiteOpenHelper {
         }
         if (a < 4) { d.execSQL("ALTER TABLE runs ADD COLUMN spm INTEGER DEFAULT 0"); d.execSQL("ALTER TABLE runs ADD COLUMN sig TEXT"); v4(d); }
         if (a < 5) v5(d);
+        if (a < 6) v6(d);
+        if (a < 7) v7(d);
+    }
+
+    /** Lagu yang terdengar selama lari. */
+    private static void v7(SQLiteDatabase d) { d.execSQL("CREATE TABLE ran(run INTEGER, title TEXT, artist TEXT, thumb TEXT, dur INTEGER, PRIMARY KEY(run, title, artist))"); }
+    void ran(long run, MusicService.Song s) { getWritableDatabase().execSQL("INSERT OR IGNORE INTO ran VALUES(?,?,?,?,?)", new Object[]{run, s.title, s.artist == null ? "" : s.artist, s.thumb == null ? "" : s.thumb, s.dur}); }
+    List<MusicService.Song> ran(long run) {
+        List<MusicService.Song> l = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT title,artist,thumb,dur FROM ran WHERE run=? ORDER BY rowid", new String[]{"" + run})) {
+            while (c.moveToNext()) { MusicService.Song s = YtMusic.song("", c.getString(0)); s.artist = c.getString(1); s.thumb = c.getString(2); s.dur = c.getLong(3); l.add(s); }
+        }
+        return l;
+    }
+
+    /** Selera: angka hangat tiap lagu dan kapan dihitung. Lagu yang pernah diputar di versi lama dianggap didengar sekali. */
+    private static void v6(SQLiteDatabase d) {
+        d.execSQL("ALTER TABLE yt ADD COLUMN heat REAL DEFAULT 0");
+        d.execSQL("ALTER TABLE yt ADD COLUMN heatAt INTEGER DEFAULT 0");
+        d.execSQL("UPDATE yt SET heat=1, heatAt=played WHERE played>0");
     }
 
     long begin(long wall, double target, int batt, String iv) {
@@ -137,6 +157,7 @@ final class Db extends SQLiteOpenHelper {
     void drop(long run) {
         SQLiteDatabase d = getWritableDatabase();
         d.execSQL("DELETE FROM points WHERE run=?", new Object[]{run});
+        d.execSQL("DELETE FROM ran WHERE run=?", new Object[]{run});
         d.execSQL("DELETE FROM runs WHERE id=?", new Object[]{run});
     }
 
@@ -146,6 +167,7 @@ final class Db extends SQLiteOpenHelper {
     void purge() {
         SQLiteDatabase d = getWritableDatabase();
         d.execSQL("DELETE FROM points WHERE run IN (SELECT id FROM runs WHERE deleted=1)");
+        d.execSQL("DELETE FROM ran WHERE run IN (SELECT id FROM runs WHERE deleted=1)");
         d.execSQL("DELETE FROM runs WHERE deleted=1");
     }
 
@@ -241,6 +263,30 @@ final class Db extends SQLiteOpenHelper {
     boolean ytFav(String vid) { return num("SELECT fav FROM yt WHERE vid=?", vid) > 0; }
     void ytFav(MusicService.Song s, boolean on) { ytPut(s); getWritableDatabase().execSQL("UPDATE yt SET fav=? WHERE vid=?", new Object[]{on ? System.currentTimeMillis() : 0, s.vid}); }
     void ytPlayed(MusicService.Song s) { ytPut(s); getWritableDatabase().execSQL("UPDATE yt SET played=? WHERE vid=?", new Object[]{System.currentTimeMillis(), s.vid}); }
+    static String artist(MusicService.Song s) { return s.artistId != null ? s.artistId : s.artist == null ? "" : s.artist.toLowerCase(java.util.Locale.ROOT); }
+    void ytHeat(MusicService.Song s, double w) {
+        long now = System.currentTimeMillis(); ytPut(s);
+        double v = Taste.add(num("SELECT heat FROM yt WHERE vid=?", s.vid), (long) num("SELECT heatAt FROM yt WHERE vid=?", s.vid), now, w);
+        getWritableDatabase().execSQL("UPDATE yt SET heat=?, heatAt=? WHERE vid=?", new Object[]{v, now, s.vid});
+        android.util.Log.d("jejak", String.format(java.util.Locale.US, "selera %.2f: %s", v, s.title));
+    }
+    /** Angka hangat hari ini per lagu. Favorit dianggap sudah didengar dua kali. */
+    private java.util.Map<String, Double> heats() {
+        java.util.Map<String, Double> m = new java.util.HashMap<>(); long now = System.currentTimeMillis();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT vid,heat,heatAt,fav FROM yt WHERE heat!=0 OR fav>0", null)) { while (c.moveToNext()) m.put(c.getString(0), Taste.fade(c.getDouble(1), c.getLong(2), now) + (c.getLong(3) > 0 ? 2 : 0)); }
+        return m;
+    }
+    /** Lagu yang paling sering didengar akhir-akhir ini. */
+    List<MusicService.Song> ytTop(int n) {
+        java.util.Map<String, Double> m = heats(); List<MusicService.Song> l = yt("WHERE heat>0 OR fav>0");
+        l.removeIf(s -> m.getOrDefault(s.vid, 0.0) < 0.1); l.sort((a, b) -> Double.compare(m.get(b.vid), m.get(a.vid)));
+        return new ArrayList<>(l.subList(0, Math.min(n, l.size())));
+    }
+    List<MusicService.Song> ytMix(List<List<MusicService.Song>> src, java.util.Set<String> skip, int n) {
+        java.util.Map<String, Double> m = heats(), who = new java.util.HashMap<>();
+        for (MusicService.Song s : yt("WHERE heat>0 OR fav>0")) who.merge(artist(s), Math.max(0, m.getOrDefault(s.vid, 0.0)), Double::sum);
+        return Taste.blend(src, s -> s.vid, Db::artist, m, who, skip, n);
+    }
     float ytGain(String vid) { return (float) num("SELECT gain FROM yt WHERE vid=?", vid); }
     void ytGain(String vid, float g) { getWritableDatabase().execSQL("INSERT OR IGNORE INTO yt(vid) VALUES(?)", new Object[]{vid}); getWritableDatabase().execSQL("UPDATE yt SET gain=? WHERE vid=?", new Object[]{g, vid}); }
 

@@ -47,6 +47,10 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget"/>
         </receiver>
+        <receiver android:name=".MusicWidget" android:exported="false" android:label="Jejak musik dan lirik">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/music"/>
+        </receiver>
         <provider android:name=".FilesProvider" android:authorities="id.jejak.lari.files"
             android:exported="false" android:grantUriPermissions="true"/>
     </application>

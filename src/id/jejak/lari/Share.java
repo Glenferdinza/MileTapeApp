@@ -11,31 +11,6 @@ import java.util.List;
 final class Share {
     static final int W = 1080, H = 1350;
 
-    /** Garis rute tanpa peta, jadi lokasinya tidak ikut terlihat. Foto digelapkan rata supaya angkanya terbaca. */
-    static Bitmap image(Db.Run r, List<RunEngine.Pt> pts, Bitmap photo, boolean story) {
-        int h = story ? 1920 : H, y = story ? 390 : 0; // di story, bagian bawah tertutup tombol aplikasi
-        Bitmap b = Bitmap.createBitmap(W, h, Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(b);
-        c.drawColor(Ui.INK);
-        if (photo != null) {
-            float k = Math.max(W / (float) photo.getWidth(), h / (float) photo.getHeight()), w = photo.getWidth() * k, t = photo.getHeight() * k;
-            c.drawBitmap(photo, null, new RectF((W - w) / 2, (h - t) / 2, (W + w) / 2, (h + t) / 2), new Paint(Paint.FILTER_BITMAP_FLAG));
-            c.drawColor(Ui.a(Ui.INK, 125));
-        }
-        if (story) Track.draw(c, pts, 150, 330, W - 150, 1120, 15, Ui.PAPER, Ui.INK, false); else Track.draw(c, pts, 130, 190, W - 130, 800, 14, Ui.PAPER, Ui.INK, false);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        text(c, p, Fmt.date(r.started, "EEEE, d MMMM yyyy"), 80, story ? 250 : 110, 36, Ui.med, Ui.a(Ui.PAPER, 225));
-        String km = Fmt.km(r.dist);
-        text(c, p, km, 72, 1110 + y, 220, Ui.semi, Ui.PAPER);
-        float w = p.measureText(km);
-        text(c, p, "km", 72 + w + 24, 1110 + y, 72, Ui.med, photo == null ? Ui.AC : Ui.PAPER);
-        text(c, p, Fmt.time(r.moving), 80, 1230 + y, 64, Ui.semi, Ui.PAPER);
-        text(c, p, "Waktu", 80, 1282 + y, 34, Ui.reg, Ui.a(Ui.PAPER, 215));
-        text(c, p, Fmt.pace(r.moving / r.dist) + " /km", 460, 1230 + y, 64, Ui.semi, Ui.PAPER);
-        text(c, p, "Pace rata-rata", 460, 1282 + y, 34, Ui.reg, Ui.a(Ui.PAPER, 215));
-        return b;
-    }
-
     static Bitmap recap(Recap r) {
         Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
@@ -82,6 +57,43 @@ final class Share {
         }).start();
     }
 
+    /** Simpan ke galeri. Android 13 ke atas tidak perlu izin untuk file milik sendiri. */
+    static void keep(Activity a, Db.Run r, Bitmap b, Runnable ok, Runnable fail) {
+        new Thread(() -> {
+            ContentResolver q = a.getContentResolver(); ContentValues v = new ContentValues();
+            v.put("_display_name", file(a, r, ".png").getName()); v.put("mime_type", "image/png"); v.put("relative_path", "Pictures/Jejak"); v.put("is_pending", 1);
+            Uri u = null;
+            try {
+                u = q.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v); if (u == null) throw new IOException("galeri menolak");
+                try (OutputStream o = q.openOutputStream(u)) { if (!b.compress(Bitmap.CompressFormat.PNG, 100, o)) throw new IOException("gagal ditulis"); }
+                v.clear(); v.put("is_pending", 0); q.update(u, v, null, null); a.runOnUiThread(ok);
+            } catch (IOException | RuntimeException e) { android.util.Log.w("jejak", "galeri", e); if (u != null) q.delete(u, null, null); a.runOnUiThread(fail); }
+        }).start();
+    }
+
+    static void keepVideo(Activity a, File f, Runnable ok, Runnable fail) {
+        new Thread(() -> {
+            ContentResolver q = a.getContentResolver(); ContentValues v = new ContentValues();
+            v.put("_display_name", f.getName()); v.put("mime_type", "video/mp4"); v.put("relative_path", "Movies/Jejak"); v.put("is_pending", 1); Uri u = null;
+            try {
+                u = q.insert(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v); if (u == null) throw new IOException("galeri menolak");
+                try (OutputStream o = q.openOutputStream(u)) { java.nio.file.Files.copy(f.toPath(), o); }
+                v.clear(); v.put("is_pending", 0); q.update(u, v, null, null); a.runOnUiThread(ok);
+            } catch (IOException | RuntimeException e) { android.util.Log.w("jejak", "galeri", e); if (u != null) q.delete(u, null, null); a.runOnUiThread(fail); }
+        }).start();
+    }
+
+    /** Salin sebagai gambar, supaya desain transparan bisa ditempel di atas foto. */
+    static void copy(Activity a, Db.Run r, Bitmap b, Runnable ok, Runnable fail) {
+        File f = file(a, r, "-salin.png");
+        new Thread(() -> {
+            try (OutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.PNG, 100, o); } catch (IOException e) { a.runOnUiThread(fail); return; }
+            a.runOnUiThread(() -> { a.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newUri(a.getContentResolver(), "Lari", uri(f))); ok.run(); });
+        }).start();
+    }
+
+    private static Uri uri(File f) { return new Uri.Builder().scheme("content").authority("id.jejak.lari.files").path(f.getName()).build(); }
+
     static void gpx(Activity a, Db.Run r, List<RunEngine.Pt> pts, double trim, Runnable fail) {
         File f = file(a, r, trim > 0 ? "-samar.gpx" : ".gpx");
         try (OutputStream o = new FileOutputStream(f)) {
@@ -90,8 +102,8 @@ final class Share {
         send(a, f, "application/gpx+xml");
     }
 
-    private static void send(Activity a, File f, String type) {
-        Uri u = new Uri.Builder().scheme("content").authority("id.jejak.lari.files").path(f.getName()).build();
+    static void send(Activity a, File f, String type) {
+        Uri u = uri(f);
         Intent i = new Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         i.setClipData(ClipData.newRawUri(f.getName(), u));
         a.startActivity(Intent.createChooser(i, null));
