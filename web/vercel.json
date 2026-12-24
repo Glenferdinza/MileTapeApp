@@ -3,7 +3,7 @@
   "cleanUrls": true,
   "ignoreCommand": "git diff --quiet ${VERCEL_GIT_PREVIOUS_SHA:-HEAD^} HEAD -- .",
   "redirects": [
-    { "source": "/unduh", "destination": "https://github.com/Glenferdinza/MileTapeApp/releases/download/v1.9.5/Miletape-1.9.5.apk", "permanent": false }
+    { "source": "/unduh", "destination": "https://github.com/Glenferdinza/MileTapeApp/releases/download/v1.9.6/Miletape-1.9.6.apk", "permanent": false }
   ],
   "headers": [
     { "source": "/fonts/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
