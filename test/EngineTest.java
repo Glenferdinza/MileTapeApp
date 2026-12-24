@@ -277,6 +277,7 @@ public class EngineTest {
         Collections.sort(seen); double lo = seen.get(seen.size() / 20), hi = seen.get(seen.size() * 19 / 20);
         check("pace layar tidak loncat", lo > 340 && hi < 380, "6:00/km, 90% waktu tampil " + Fmt.pace(lo) + " sampai " + Fmt.pace(hi));
         e.pause(600000);
+        check("versi baru dikenali", Fmt.newer("1.9.3", "1.9.2") && Fmt.newer("1.10", "1.9.9") && Fmt.newer("2", "1.9.3") && !Fmt.newer("1.9.2", "1.9.2") && !Fmt.newer("1.9", "1.9.0") && !Fmt.newer("1.8.3", "1.9.2"), "");
         check("pace kosong saat jeda", e.livePace(600000) == -1, "");
 
         // Berhenti 25 dtk (jeda otomatis) lalu lanjut 5:30/km: pace layar harus langsung dekat, bukan merangkak dari nol.

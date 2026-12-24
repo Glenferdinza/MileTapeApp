@@ -26,6 +26,8 @@ public final class Reminder extends BroadcastReceiver {
                     .setContentTitle("Hari ini jadwal latihan minggu " + Plan.week(done)).setContentText(Plan.text(Plan.session(done))).setAutoCancel(true)
                     .setContentIntent(PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE)).build());
         }
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) Update.replaced(c);
+        Update.schedule(c);
         schedule(c);
     }
 }

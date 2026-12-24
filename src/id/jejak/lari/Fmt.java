@@ -78,4 +78,15 @@ public final class Fmt {
         return new String[]{t, artist == null && cut > 0 ? n.substring(cut + 3) : ok ? artist : cut > 0 ? n.substring(cut + 3) : artist};
     }
     private static String plain(String s) { return s == null ? "" : s.toLowerCase(java.util.Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", ""); }
+
+    /** Apakah versi a lebih baru dari b. Dibandingkan per angka, jadi 1.10 lebih baru dari 1.9.2. */
+    public static boolean newer(String a, String b) {
+        String[] x = a.split("\\."), y = b.split("\\.");
+        for (int i = 0; i < Math.max(x.length, y.length); i++) {
+            int p = i < x.length ? num(x[i]) : 0, q = i < y.length ? num(y[i]) : 0;
+            if (p != q) return p > q;
+        }
+        return false;
+    }
+    private static int num(String s) { try { return Integer.parseInt(s); } catch (NumberFormatException e) { return 0; } }
 }

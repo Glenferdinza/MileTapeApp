@@ -30,12 +30,13 @@ Unduh APK terbaru di halaman [Releases](https://github.com/Glenferdinza/JejakApp
 - Katalog terbuka: Audius, Internet Archive, dan Jamendo.
 - Volume bisa diatur dari layar lari, pemutar, dan notifikasi musik.
 - Widget layar utama, cadangan data, dan bagikan hasil lari.
+- Notifikasi kalau ada versi baru, lalu unduh dan pasang langsung dari aplikasi. Bisa dimatikan di Setelan, Versi aplikasi.
 
 ## Privasi
 
 Data lari disimpan di database SQLite di HP. Jejak tidak punya server dan tidak mengirim data lari ke mana pun. Data hanya keluar dari HP kalau kamu sendiri menekan Bagikan, SOS, atau membuat cadangan.
 
-Internet dipakai untuk musik (YouTube Music, katalog terbuka), lirik (LRCLIB), penanda bagian bukan musik (SponsorBlock), detail peta, dan data orbit satelit. Layanan itu melihat alamat IP dan lagu yang diminta, bukan data lari. Lokasi hanya dibaca selama lari atau saat menyiapkan GPS, tidak di latar belakang.
+Internet dipakai untuk musik (YouTube Music, katalog terbuka), lirik (LRCLIB), penanda bagian bukan musik (SponsorBlock), detail peta, data orbit satelit, dan cek versi baru sekali sehari. Layanan itu melihat alamat IP dan lagu yang diminta, bukan data lari. Lokasi hanya dibaca selama lari atau saat menyiapkan GPS, tidak di latar belakang.
 
 ## Membangun dari source
 
@@ -90,6 +91,7 @@ python tools/sim_lari.py
 | `src/.../Prep.java` | Siapkan GPS saat layar mati |
 | `src/.../Sky.java` | Status satelit dan saran untuk pelari |
 | `src/.../MainActivity.java` | Semua layar, dibuat lewat kode tanpa XML layout |
+| `src/.../Update.java` | Cek versi baru dari `web/rilis.json`, unduh APK dari GitHub, cocokkan SHA-256, lalu pasang |
 | `res/` | Ikon, huruf, tema, widget |
 | `assets/peta.bin` | Peta dasar Indonesia, dibuat oleh `tools/PetaDasar.java` |
 | `test/` | Tes JVM dan petak peta contoh |

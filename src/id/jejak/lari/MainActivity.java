@@ -78,7 +78,7 @@ public final class MainActivity extends Activity {
         target = pref.getInt("target", 0);
         if (b != null) { tab = b.getInt("tab"); onbStep = b.getInt("onb"); onbPick = b.getInt("onbPick", -1); }
         if (b == null && RunService.live == null) Db.get(this).purge();
-        Reminder.schedule(this);
+        Reminder.schedule(this); Update.schedule(this);
         netPool.execute(() -> { Db.get(this).fillSigs(); DownloadService.remember(this); });
         yt = new YtUi(this); netPool.execute(() -> { YtCache.trim(this); Art.trim(this); });
         root = new FrameLayout(this);
@@ -110,11 +110,20 @@ public final class MainActivity extends Activity {
         if (!pref.getBoolean("onb", false) && RunService.live == null) onboard(onbStep, 0);
         if (shown) syncRun();
         shortcut();
-        prepAsked = PREP.equals(getIntent().getAction()); setIntent(new Intent());
+        prepAsked |= PREP.equals(getIntent().getAction()); updAsked |= Update.OPEN.equals(getIntent().getAction()); setIntent(new Intent());
+        if (shown) asked(); // saat aplikasi baru dibuka, layar selesai dibuat setelah onResume
+    }
+
+    /** Jalankan yang diminta lewat pintasan atau notifikasi. */
+    private void asked() {
+        if (prepAsked) { prepAsked = false; prep(); }
+        if (updAsked) { updAsked = false; if (recView == null && onbView == null) updateSheet(); }
+        else lookUpdate();
     }
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        if (Update.OPEN.equals(i.getAction())) updAsked = true;
         if (PREP.equals(i.getAction())) prepAsked = true; // dijalankan di onResume, saat aplikasi sudah di depan
     }
 
@@ -1872,8 +1881,11 @@ public final class MainActivity extends Activity {
                 {"Island dan widget", Settings.canDrawOverlays(this) && pref.getBoolean("island", true) ? "Island di bawah notch" : "Notifikasi biasa"},
                 {"Kontak darurat", pref.getString("sosNum", "").isEmpty() ? "Belum diisi" : pref.getString("sosName", "")},
                 {"Cadangan data", last == 0 ? "Belum pernah dicadangkan" : "Terakhir " + Fmt.date(last, "d MMMM yyyy")}};
+        Update.Rel up = Update.known(this);
+        if (up != null) link(g, "Jejak " + up.name + " tersedia", "Ketuk untuk memperbarui, " + Update.mb(up), this::updateSheet);
         for (String[] s : n) link(g, s[0], s[1], () -> openPane(s[0]));
-        l.addView(Ui.tv(this, "Riwayat lari hanya tersimpan di HP ini. Internet dipakai untuk peta detail dan lagu.", 14, Ui.reg, Ui.dim()), Ui.lp(-1, -2, 0, 16, 0, 0));
+        if (up == null) link(g, "Versi aplikasi", Update.mine(this), this::updateSheet);
+        l.addView(Ui.tv(this, "Riwayat lari hanya tersimpan di HP ini. Internet dipakai untuk peta detail, lagu, dan cek versi baru.", 14, Ui.reg, Ui.dim()), Ui.lp(-1, -2, 0, 16, 0, 0));
         return scroll(l, 58);
     }
 
@@ -2550,6 +2562,67 @@ public final class MainActivity extends Activity {
         h.postDelayed(() -> toastBox.removeView(l), action == null ? 4000 : 7000);
     }
 
+    // ---------- Pembaruan aplikasi ----------
+
+    private boolean updAsked;
+
+    /** Internet dipakai paling sering dua kali sehari, dan tidak pernah saat lari. Satu pesan per versi. */
+    private void lookUpdate() {
+        if (RunService.live != null || onbView != null || !pref.getBoolean("upCheck", true)) return;
+        if (!Update.stale(this)) { tellUpdate(Update.known(this)); return; }
+        netPool.execute(() -> {
+            try { Update.Rel r = Update.check(this); h.post(() -> tellUpdate(r)); } catch (Exception e) { android.util.Log.d("jejak", "cek pembaruan: " + e); }
+        });
+    }
+
+    private void tellUpdate(Update.Rel r) {
+        if (r == null || !shown || recView != null || sheet != null || r.name.equals(pref.getString("upTold", ""))) return;
+        pref.edit().putString("upTold", r.name).apply();
+        toast("Jejak " + r.name + " tersedia", "Perbarui", this::updateSheet);
+        if (tab == 3 && detail == null) go(3);
+    }
+
+    private void updateSheet() {
+        Update.Rel r = Update.known(this);
+        LinearLayout l = openSheet(r == null ? "Versi aplikasi" : "Jejak " + r.name + " tersedia"); FrameLayout mine = sheet;
+        TextView t = Ui.tv(this, r == null ? "Jejak " + Update.mine(this) + "." : "Versi di HP ini " + Update.mine(this) + ". Unduhannya " + Update.mb(r) + ". Jejak tertutup sebentar saat dipasang, dan riwayat larimu tetap ada.", 16, Ui.reg, Ui.dim());
+        t.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); l.addView(t, Ui.lp(-1, -2, 0, 0, 0, 6));
+        if (r == null) {
+            boolean[] busy = {false};
+            wide(l, "Cek versi baru", true, () -> {
+                if (busy[0]) return; busy[0] = true; t.setText("Mengecek");
+                netPool.execute(() -> {
+                    Update.Rel n = null; boolean ok = true; try { n = Update.check(this); } catch (Exception e) { ok = false; }
+                    Update.Rel q = n; boolean k = ok;
+                    h.post(() -> { busy[0] = false; if (sheet != mine) return; if (q != null) { updateSheet(); if (tab == 3) go(3); } else t.setText(k ? "Jejak " + Update.mine(this) + " sudah versi terbaru." : "Gagal mengecek. Periksa internet."); });
+                });
+            });
+            LinearLayout g = Ui.col(this); l.addView(g, Ui.lp(-1, -2, 0, 10, 0, 0));
+            toggle(g, "Kabari kalau ada versi baru", "Dicek sekali sehari", "upCheck", () -> Update.schedule(this));
+            return;
+        }
+        TextView[] b = {null};
+        b[0] = wide(l, "Perbarui sekarang", true, () -> {
+            if (Update.pct >= 0) return;
+            if (RunService.live != null) { t.setText("Lari sedang direkam. Perbarui setelah selesai."); return; }
+            if (!getPackageManager().canRequestPackageInstalls()) {
+                t.setText("Android perlu izin dulu. Nyalakan izin untuk Jejak di layar berikutnya, kembali ke sini, lalu ketuk Perbarui sekarang lagi.");
+                if (b[0].getTag() == null) { b[0].setTag(1); b[0].setText("Buka izin"); return; }
+                b[0].setTag(null); b[0].setText("Perbarui sekarang");
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:" + getPackageName()))); return;
+            }
+            Update.install(this, r);
+        });
+        wide(l, "Lihat yang baru", false, () -> { try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(r.page()))); } catch (ActivityNotFoundException e) { toast("Tidak ada browser di HP ini", null, null); } });
+        String[] was = {null};
+        Update.listener = () -> {
+            if (sheet != mine) return; int p = Update.pct;
+            if (p >= 0) { b[0].setText(p >= 100 ? "Memasang" : "Mengunduh " + p + "%"); was[0] = "jalan"; }
+            else if (was[0] != null) { was[0] = null; b[0].setText("Perbarui sekarang"); if (Update.error != null) t.setText(Update.error); }
+        };
+        Update.listener.run();
+    }
+
     // ---------- Volume ----------
 
     private final Set<View> volBtns = Collections.newSetFromMap(new WeakHashMap<>());
@@ -2594,7 +2667,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        shown = true;
+        shown = true; Update.front = true;
         RunService.listener = () -> {
             if (opening && RunService.live != null && recView == null) { closeSheet(); openRec(true); gpsLine(); }
             paintRec();
@@ -2618,7 +2691,7 @@ public final class MainActivity extends Activity {
             if (overlayAsked) { overlayAsked = false; go(tab); }
             syncRun();
             warm(wantWarm(tab)); coarse(); sky(true); netWatch(true);
-            if (prepAsked) { prepAsked = false; prep(); }
+            asked();
             if (onbPaint != null) onbPaint.run();
         }
         h.post(tick);
@@ -2626,7 +2699,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         super.onPause();
-        shown = false;
+        shown = false; Update.front = false;
         if (!Double.isNaN(lastLat)) seen(lastLat, lastLon);
         h.removeCallbacks(tick);
         warm(false); sky(false); netWatch(false); nearby();
