@@ -157,6 +157,7 @@ public class EngineTest {
 
     static void v14() throws Exception {
         String f0 = "Protokoll 180 - SYNTH\u039eTIK\u039bOS.mp3";
+        check("durasi dari teks", Fmt.millis("3.17") == 197000 && Fmt.millis("1:02:03") == 3723000 && Fmt.millis("104 jt pemutaran") == 0 && Fmt.millis("2019") == 0 && Fmt.millis(null) == 0, "");
         check("nama lagu, tag rusak", Arrays.equals(Fmt.song(f0, "\u5072\u6f74\u6f6b", null), new String[]{"Protokoll 180", "SYNTH\u039eTIK\u039bOS"}), "");
         check("nama lagu, tag benar", Arrays.equals(Fmt.song("Apa_ Kabar - Budi (1).mp3", "Apa? Kabar", "Budi"), new String[]{"Apa? Kabar", "Budi"}), "");
         check("nama lagu, tanpa artis", Arrays.equals(Fmt.song("Pagi.mp3", null, null), new String[]{"Pagi", null}), "");

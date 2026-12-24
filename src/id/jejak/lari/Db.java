@@ -28,7 +28,7 @@ final class Db extends SQLiteOpenHelper {
     private static Db one;
     static synchronized Db get(Context c) { return one == null ? one = new Db(c.getApplicationContext()) : one; }
 
-    private Db(Context c) { super(c, "jejak.db", null, 4); setWriteAheadLoggingEnabled(true); }
+    private Db(Context c) { super(c, "jejak.db", null, 5); setWriteAheadLoggingEnabled(true); }
 
     private static final String SHOES = "CREATE TABLE shoes(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, base REAL DEFAULT 0, lim INTEGER DEFAULT 500, retired INTEGER DEFAULT 0)";
 
@@ -36,7 +36,7 @@ final class Db extends SQLiteOpenHelper {
         d.execSQL("CREATE TABLE runs(id INTEGER PRIMARY KEY AUTOINCREMENT, started INTEGER, dist REAL DEFAULT 0, moving INTEGER DEFAULT 0,"
                 + "done INTEGER DEFAULT 0, deleted INTEGER DEFAULT 0, batt0 INTEGER, batt1 INTEGER DEFAULT -1, best1 INTEGER DEFAULT -1,"
                 + "best5 INTEGER DEFAULT -1, target REAL DEFAULT 0, thumb TEXT, iv TEXT, feel INTEGER DEFAULT 0, note TEXT, shoe INTEGER DEFAULT 0, spm INTEGER DEFAULT 0, sig TEXT)");
-        d.execSQL(SHOES); v4(d);
+        d.execSQL(SHOES); v4(d); v5(d);
         d.execSQL("CREATE TABLE points(run INTEGER, seg INTEGER, lat REAL, lon REAL, alt REAL, wall INTEGER, d REAL, m INTEGER)");
         d.execSQL("CREATE INDEX pr ON points(run)");
     }
@@ -45,6 +45,14 @@ final class Db extends SQLiteOpenHelper {
         d.execSQL("CREATE TABLE routes(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, ll TEXT, dist REAL)");
         d.execSQL("CREATE TABLE tempo(song INTEGER PRIMARY KEY, bpm INTEGER)");
         d.execSQL("CREATE TABLE got(k TEXT PRIMARY KEY, song INTEGER)");
+    }
+
+    /** Musik online: lagu yang dikenal, album atau playlist tersimpan, dan playlist buatan sendiri. */
+    private static void v5(SQLiteDatabase d) {
+        d.execSQL("CREATE TABLE yt(vid TEXT PRIMARY KEY, title TEXT, artist TEXT, artistId TEXT, albumId TEXT, thumb TEXT, dur INTEGER, fav INTEGER DEFAULT 0, played INTEGER DEFAULT 0, gain REAL DEFAULT 0)");
+        d.execSQL("CREATE TABLE ytcol(id TEXT PRIMARY KEY, kind INTEGER, title TEXT, sub TEXT, thumb TEXT, at INTEGER)");
+        d.execSQL("CREATE TABLE ytlist(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)");
+        d.execSQL("CREATE TABLE ytin(list INTEGER, vid TEXT, pos INTEGER, PRIMARY KEY(list, vid))");
     }
 
     @Override public void onUpgrade(SQLiteDatabase d, int a, int b) {
@@ -56,6 +64,7 @@ final class Db extends SQLiteOpenHelper {
             d.execSQL(SHOES);
         }
         if (a < 4) { d.execSQL("ALTER TABLE runs ADD COLUMN spm INTEGER DEFAULT 0"); d.execSQL("ALTER TABLE runs ADD COLUMN sig TEXT"); v4(d); }
+        if (a < 5) v5(d);
     }
 
     long begin(long wall, double target, int batt, String iv) {
@@ -204,4 +213,62 @@ final class Db extends SQLiteOpenHelper {
         }
         return l;
     }
+
+    // ---------- Musik online ----------
+
+    void ytPut(MusicService.Song s) {
+        SQLiteDatabase d = getWritableDatabase();
+        d.execSQL("INSERT OR IGNORE INTO yt(vid) VALUES(?)", new Object[]{s.vid});
+        d.execSQL("UPDATE yt SET title=?, artist=?, artistId=COALESCE(?,artistId), albumId=COALESCE(?,albumId), thumb=COALESCE(?,thumb), dur=? WHERE vid=?",
+                new Object[]{s.title, s.artist, s.artistId, s.albumId, s.thumb, s.dur, s.vid});
+    }
+    private List<MusicService.Song> yt(String sql, String... args) {
+        List<MusicService.Song> l = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT y.vid,y.title,y.artist,y.artistId,y.albumId,y.thumb,y.dur FROM yt y " + sql, args)) {
+            while (c.moveToNext()) {
+                if (c.isNull(1)) continue;
+                MusicService.Song s = YtMusic.song(c.getString(0), c.getString(1));
+                s.artist = c.isNull(2) ? "" : c.getString(2); s.artistId = c.getString(3); s.albumId = c.getString(4); s.thumb = c.getString(5); s.dur = c.getLong(6);
+                l.add(s);
+            }
+        }
+        return l;
+    }
+    List<MusicService.Song> ytFavs() { return yt("WHERE fav>0 ORDER BY fav DESC"); }
+    List<MusicService.Song> ytRecent() { return yt("WHERE played>0 ORDER BY played DESC LIMIT 100"); }
+    List<MusicService.Song> ytIn(long list) { return yt("JOIN ytin i ON i.vid=y.vid WHERE i.list=? ORDER BY i.pos", "" + list); }
+    private double num(String sql, String... args) { try (Cursor c = getReadableDatabase().rawQuery(sql, args)) { return c.moveToFirst() ? c.getDouble(0) : 0; } }
+    boolean ytFav(String vid) { return num("SELECT fav FROM yt WHERE vid=?", vid) > 0; }
+    void ytFav(MusicService.Song s, boolean on) { ytPut(s); getWritableDatabase().execSQL("UPDATE yt SET fav=? WHERE vid=?", new Object[]{on ? System.currentTimeMillis() : 0, s.vid}); }
+    void ytPlayed(MusicService.Song s) { ytPut(s); getWritableDatabase().execSQL("UPDATE yt SET played=? WHERE vid=?", new Object[]{System.currentTimeMillis(), s.vid}); }
+    float ytGain(String vid) { return (float) num("SELECT gain FROM yt WHERE vid=?", vid); }
+    void ytGain(String vid, float g) { getWritableDatabase().execSQL("INSERT OR IGNORE INTO yt(vid) VALUES(?)", new Object[]{vid}); getWritableDatabase().execSQL("UPDATE yt SET gain=? WHERE vid=?", new Object[]{g, vid}); }
+
+    List<YtMusic.Item> ytSaved() {
+        List<YtMusic.Item> l = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT id,kind,title,sub,thumb FROM ytcol ORDER BY at DESC", null)) {
+            while (c.moveToNext()) { YtMusic.Item i = new YtMusic.Item(); i.id = c.getString(0); i.kind = c.getInt(1); i.title = c.getString(2); i.sub = c.getString(3); i.thumb = c.getString(4); l.add(i); }
+        }
+        return l;
+    }
+    boolean ytSaved(String id) { return num("SELECT COUNT(*) FROM ytcol WHERE id=?", id) > 0; }
+    void ytSave(YtMusic.Item i, boolean on) {
+        if (on) getWritableDatabase().execSQL("INSERT OR REPLACE INTO ytcol VALUES(?,?,?,?,?,?)", new Object[]{i.id, i.kind, i.title, i.sub, i.thumb, System.currentTimeMillis()});
+        else getWritableDatabase().execSQL("DELETE FROM ytcol WHERE id=?", new Object[]{i.id});
+    }
+
+    /** Playlist sendiri: id, nama, jumlah lagu. */
+    List<Object[]> ytLists() {
+        List<Object[]> l = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT id,name,(SELECT COUNT(*) FROM ytin WHERE list=ytlist.id) FROM ytlist ORDER BY id DESC", null)) { while (c.moveToNext()) l.add(new Object[]{c.getLong(0), c.getString(1), c.getInt(2)}); }
+        return l;
+    }
+    long ytList(String name) { ContentValues v = new ContentValues(); v.put("name", name); return getWritableDatabase().insert("ytlist", null, v); }
+    void ytDropList(long id) { getWritableDatabase().execSQL("DELETE FROM ytin WHERE list=?", new Object[]{id}); getWritableDatabase().execSQL("DELETE FROM ytlist WHERE id=?", new Object[]{id}); }
+    void ytAdd(long list, MusicService.Song s) { ytPut(s); getWritableDatabase().execSQL("INSERT OR IGNORE INTO ytin VALUES(?,?,(SELECT COALESCE(MAX(pos),0)+1 FROM ytin WHERE list=?))", new Object[]{list, s.vid, list}); }
+    void ytAddAll(long list, List<MusicService.Song> l) {
+        SQLiteDatabase d = getWritableDatabase(); d.beginTransaction();
+        try { for (MusicService.Song s : l) ytAdd(list, s); d.setTransactionSuccessful(); } finally { d.endTransaction(); }
+    }
+    void ytCut(long list, String vid) { getWritableDatabase().execSQL("DELETE FROM ytin WHERE list=? AND vid=?", new Object[]{list, vid}); }
 }

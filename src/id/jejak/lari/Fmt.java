@@ -21,6 +21,13 @@ public final class Fmt {
                 : String.format(Locale.US, "%d:%02d", s / 60, s % 60);
     }
 
+    /** Durasi dari teks "3:17", "3.17", atau "1.02.03". 0 kalau bukan durasi. */
+    public static long millis(String t) {
+        if (t == null || !t.matches("\\d{1,3}([.:]\\d{2}){1,2}")) return 0;
+        long s = 0; for (String p : t.split("[.:]")) s = s * 60 + Integer.parseInt(p);
+        return s * 1000;
+    }
+
     /** Jam dan menit untuk total panjang: "12 j 40 m". */
     public static String hours(long ms) {
         long m = ms / 60000;

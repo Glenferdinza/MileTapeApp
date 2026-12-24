@@ -65,6 +65,18 @@ final class Lyrics {
         return parseObj(obj);
     }
 
+    /** LRCLIB dulu karena ada stempel waktunya, lalu lirik polos dari YouTube Music. */
+    static Result fetch(Context c, MusicService.Song s, boolean force) throws IOException, JSONException {
+        IOException bad = null; Result r = null;
+        try { r = fetch(c, s.title, s.artist, (int) (s.dur / 1000), force); } catch (IOException e) { bad = e; }
+        if (r != null || s.vid == null) { if (bad != null) throw bad; return r; }
+        String t = YtMusic.lyrics(c, s.vid).trim();
+        if (t.isEmpty()) { if (bad != null) throw bad; return null; }
+        JSONObject o = new JSONObject().put("plainLyrics", t);
+        writeFile(cacheFile(c, s.title, s.artist), o.toString());
+        return parseObj(o);
+    }
+
     private static boolean hasLyrics(JSONObject o) {
         return !nonEmpty(o.optString("syncedLyrics", "")).isEmpty() || !nonEmpty(o.optString("plainLyrics", "")).isEmpty();
     }

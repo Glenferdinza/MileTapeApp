@@ -190,7 +190,12 @@ public final class RunService extends Service implements LocationListener, andro
 
     /** Nyalakan musik saat mulai, kecuali aplikasi lain sedang memutar. */
     private void music() {
-        if (!pref.getBoolean("autoplay", true) || checkSelfPermission(android.Manifest.permission.READ_MEDIA_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        if (!pref.getBoolean("autoplay", true)) return;
+        if (pref.getBoolean("autoOnline", false) && MusicService.live == null && !MusicService.otherPlaying(this)) {
+            java.util.List<MusicService.Song> f = Db.get(this).ytFavs();
+            if (!f.isEmpty()) try { MusicService.begin(this, f, 0, true); return; } catch (IllegalStateException e) { android.util.Log.w("jejak", "musik", e); }
+        }
+        if (MusicService.live == null && checkSelfPermission(android.Manifest.permission.READ_MEDIA_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
         if (MusicService.live != null) { if (!MusicService.live.playing()) MusicService.live.toggle(); return; }
         if (MusicService.otherPlaying(this)) return;
         java.util.List<MusicService.Song> l = MusicService.library(this);

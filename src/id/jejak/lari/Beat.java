@@ -34,10 +34,19 @@ final class Beat {
         t.start();
     }
 
+    /** Lagu online yang baru tersimpan di cache. */
+    static void one(Context c, MusicService.Song s) {
+        java.io.File f = YtCache.ready(c, s.vid);
+        if (f == null || busy || RunService.live != null || Db.get(c).tempos().containsKey(s.id)) return;
+        stop = false;
+        try { int b = read(c, s); if (!stop) { Db.get(c).tempo(s.id, b); android.util.Log.d("jejak", "tempo " + s.title + " = " + b); } } catch (Exception e) { android.util.Log.w("jejak", "tempo " + s.title + ": " + e); }
+    }
+
     private static int read(Context c, MusicService.Song s) throws java.io.IOException {
         MediaExtractor x = new MediaExtractor(); MediaCodec d = null;
         try {
-            x.setDataSource(c, ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, s.id), null);
+            if (s.vid != null) x.setDataSource(YtCache.ready(c, s.vid).getPath());
+            else x.setDataSource(c, ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, s.id), null);
             MediaFormat f = null;
             for (int i = 0; i < x.getTrackCount() && f == null; i++) {
                 MediaFormat q = x.getTrackFormat(i);

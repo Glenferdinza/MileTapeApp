@@ -20,24 +20,25 @@ public final class MainActivity extends Activity {
     private static final double[] TARGETS = {0, 3000, 5000, 10000, 0};
     private static final int INTERVAL = 4, PLAN = 5, CUSTOM = 6;
     private final Handler h = new Handler(Looper.getMainLooper());
-    private SharedPreferences pref;
-    private FrameLayout root, page, toastBox;
+    SharedPreferences pref;
+    FrameLayout root, toastBox;
+    private FrameLayout page;
+    private YtUi yt;
     private LinearLayout tabs;
-    private int tab, topIn, botIn;
-    private boolean shown, askedResume, overlayAsked;
+    int tab, topIn, botIn;
+    boolean shown;
+    private boolean askedResume, overlayAsked;
     private Voice test;
 
     // Tab Musik dan baris musik di layar lari
-    private FrameLayout mini;
     private BaseAdapter songList;
     private TextView rSong;
     private ImageView rPlay;
     private boolean extMusic;
-    private int musicMode;
+    int musicMode = 2;                         // 0 lagu di HP, 1 katalog terbuka, 2 jelajah, 3 koleksi
     private String musicSrc = "all", musicQuery = "", musicError;
     private MusicCatalog.Feed musicFeed;
     private boolean musicLoading;
-    private Runnable lyricsTick;
     private final java.util.concurrent.ExecutorService netPool = java.util.concurrent.Executors.newFixedThreadPool(3);
 
     // Tambahan layar lari
@@ -61,7 +62,7 @@ public final class MainActivity extends Activity {
     private int target;
 
     // Layar lari
-    private View recView;
+    View recView;
     private TextView rDist, rStatus, rTime, rPace, rAvg, rTarget;
     private Ui.Bar rBar;
 
@@ -79,6 +80,7 @@ public final class MainActivity extends Activity {
         if (b == null && RunService.live == null) Db.get(this).purge();
         Reminder.schedule(this);
         netPool.execute(() -> { Db.get(this).fillSigs(); DownloadService.remember(this); });
+        yt = new YtUi(this); netPool.execute(() -> { YtCache.trim(this); Art.trim(this); });
         root = new FrameLayout(this);
         page = new FrameLayout(this);
         toastBox = new FrameLayout(this);
@@ -96,7 +98,7 @@ public final class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putInt("tab", tab); b.putInt("onb", onbStep); b.putInt("onbPick", onbPick); }
 
     private void build() {
-        root.removeAllViews();
+        root.removeAllViews(); yt.reset();
         recView = null; detail = null; sheet = null; readyGps = null; lockView = null; countView = null; pane = null; bigMap = null; leave = null; builderMap = null; homeMap = null; onbView = null;
         root.addView(page, new FrameLayout.LayoutParams(-1, -1));
         tabs = Ui.row(this);
@@ -159,7 +161,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void go(int t) {
+    void go(int t) {
         int keep = t == tab && pageScroll != null ? pageScroll.getScrollY() : 0;
         pageScroll = null;
         tab = t;
@@ -177,7 +179,7 @@ public final class MainActivity extends Activity {
             tabs.addView(c, new LinearLayout.LayoutParams(0, -1, 1));
         }
         page.removeAllViews();
-        gpsText = null; startBtn = null; mapChip = null; goalBig = null; mini = null; songList = null;
+        gpsText = null; startBtn = null; mapChip = null; goalBig = null; songList = null;
         page.addView(t == 0 ? home() : t == 1 ? history() : t == 2 ? music() : t == 4 ? missions() : settings(), new FrameLayout.LayoutParams(-1, -1));
         if (pageScroll != null && keep > 0) { ScrollView ps = pageScroll; ps.post(() -> ps.scrollTo(0, keep)); }
         warm(shown && wantWarm(t));
@@ -410,6 +412,8 @@ public final class MainActivity extends Activity {
         ImageView here = tool(R.drawable.ic_here, "Ke posisiku", Ui.fg, () -> { if (Double.isNaN(m.dotLat) && RunService.live == null) whereSheet(); else m.here(); });
         here.setBackground(Ui.round(Ui.over(), 26));
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(Ui.dp(52), Ui.dp(52), Gravity.BOTTOM | Gravity.END); hp.setMargins(0, 0, Ui.dp(16), Ui.dp(12)); over.addView(here, hp);
+        ImageView vol = tool(R.drawable.ic_volume, "Volume musik", Ui.fg, this::volume); vol.setBackground(Ui.round(Ui.over(), 26)); volBtns.add(vol); paintVol();
+        FrameLayout.LayoutParams vp = new FrameLayout.LayoutParams(Ui.dp(52), Ui.dp(52), Gravity.BOTTOM | Gravity.END); vp.setMargins(0, 0, Ui.dp(16), Ui.dp(74)); over.addView(vol, vp);
         d.addView(over, new LinearLayout.LayoutParams(-1, -2));
         d.addView(panel, new LinearLayout.LayoutParams(-1, -2));
         panel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (m.padBottom != b - t) { m.padBottom = b - t; m.invalidate(); } });
@@ -599,14 +603,14 @@ public final class MainActivity extends Activity {
         wide(l, "Selesai", true, this::closeSheet);
     }
 
-    private LinearLayout link(LinearLayout g, String t, String sub, Runnable run) {
+    LinearLayout link(LinearLayout g, String t, String sub, Runnable run) {
         LinearLayout r = row(g, t, sub == null ? null : Ui.tv(this, sub, 15, Ui.reg, Ui.dim()));
         r.addView(Ui.icon(this, R.drawable.ic_fwd, Ui.dim())); Ui.role(r, "android.widget.Button");
         r.setOnClickListener(v -> run.run());
         return r;
     }
 
-    private TextView wide(LinearLayout l, String t, boolean main, Runnable run) {
+    TextView wide(LinearLayout l, String t, boolean main, Runnable run) {
         TextView b = Ui.button(this, t, main ? Ui.AC : Ui.a(Ui.fg, 30), main ? Ui.INK : Ui.fg, 54);
         b.setOnClickListener(v -> run.run());
         l.addView(b, Ui.lp(-1, Ui.dp(54), 0, 10, 0, 0));
@@ -614,7 +618,7 @@ public final class MainActivity extends Activity {
     }
 
     /** Pilihan sejajar, satu yang aktif. */
-    private LinearLayout seg(String[] n, int on, java.util.function.IntConsumer pick) {
+    LinearLayout seg(String[] n, int on, java.util.function.IntConsumer pick) {
         LinearLayout s = Ui.row(this);
         s.setBackground(Ui.round(Ui.a(Ui.fg, 22), 14)); s.setPadding(Ui.dp(3), Ui.dp(3), Ui.dp(3), Ui.dp(3));
         TextView[] t = new TextView[n.length];
@@ -1043,7 +1047,7 @@ public final class MainActivity extends Activity {
         if (ValueAnimator.areAnimatorsEnabled()) { f.setTranslationX(root.getWidth()); f.animate().translationX(0).setDuration(320).setInterpolator(Ui.OUT); }
     }
 
-    private static void clip(View v, int r) {
+    static void clip(View v, int r) {
         v.setClipToOutline(true);
         v.setOutlineProvider(new ViewOutlineProvider() { @Override public void getOutline(View x, android.graphics.Outline o) { o.setRoundRect(0, 0, x.getWidth(), x.getHeight(), Ui.dp(r)); } });
     }
@@ -1673,7 +1677,7 @@ public final class MainActivity extends Activity {
 
     private static final String[] FEEL = {"", "Ringan", "Sedang", "Berat"};
 
-    private EditText input(String hint, String val, int max) {
+    EditText input(String hint, String val, int max) {
         EditText e = new EditText(this);
         e.setText(val); e.setHint(hint); e.setTextSize(17); e.setTypeface(Ui.reg); e.setTextColor(Ui.fg); e.setHintTextColor(Ui.a(Ui.fg, 140));
         e.setBackground(Ui.round(Ui.a(Ui.fg, 22), 14)); e.setPadding(Ui.dp(16), Ui.dp(14), Ui.dp(16), Ui.dp(14));
@@ -1801,7 +1805,7 @@ public final class MainActivity extends Activity {
         if (no != null) { sheet.setOnClickListener(v -> { }); sheetBack = onNo; }
     }
 
-    private LinearLayout openSheet(String title) {
+    LinearLayout openSheet(String title) {
         if (sheet != null) root.removeView(sheet);
         sheetBack = null; readyGps = null;
         sheet = new FrameLayout(this);
@@ -1831,7 +1835,7 @@ public final class MainActivity extends Activity {
         return g;
     }
 
-    private void closeSheet() {
+    void closeSheet() {
         if (sheet == null) return;
         getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
         FrameLayout s = sheet; sheet = null; sheetBack = null; readyGps = null;
@@ -1904,7 +1908,14 @@ public final class MainActivity extends Activity {
             }
             case "Musik": {
                 toggle(g, "Musik otomatis", "Lagu di HP menyala saat lari mulai", "autoplay", null);
+                toggle(g, "Mulai dari Favorit online", "Pakai lagu Favorit di Koleksi, bukan lagu di HP", "autoOnline", false, null);
                 toggle(g, "Ikut ritme lari", "Lagu berikutnya dipilih yang temponya dekat dengan langkahmu", "rhythm", null);
+                toggle(g, "Radio otomatis", "Antrean online disambung lagu serupa", "ytAuto", null);
+                toggle(g, "Samakan volume", "Lagu yang terlalu keras dikecilkan", "ytNorm", null);
+                toggle(g, "Lewati bagian bukan musik", "Obrolan dan iklan di video musik, data dari SponsorBlock", "ytSkip", null);
+                toggle(g, "Hemat kuota", "Sekitar 0,4 MB per menit, suara lebih tipis", "ytLow", false, null);
+                stepper(g, "Batas cache lagu", "ytCap", 300, 100, 2000, 100, x -> x + " MB", () -> netPool.execute(() -> YtCache.trim(this)));
+                link(g, "Kosongkan cache lagu", String.format(Fmt.ID, "%.0f MB terpakai. Unduhan di HP tidak ikut terhapus", YtCache.size(this) / 1048576.0), () -> { YtCache.clear(this); fillPane(); toast("Cache lagu dikosongkan", null, null); });
                 String jk = pref.getString("jamendoKey", "");
                 link(g, "Jamendo Client ID", jk.isEmpty() ? "Belum diisi. Daftar gratis di developer.jamendo.com" : "Terpasang (" + jk.length() + " karakter)", this::jamendoSheet);
                 note = "Tempo tiap lagu dihitung di HP saat aplikasi terbuka. Lagu yang ketukannya tidak jelas tetap ikut urutan biasa.";
@@ -2144,7 +2155,10 @@ public final class MainActivity extends Activity {
         head.setPadding(Ui.dp(20), topIn + Ui.dp(18), Ui.dp(20), Ui.dp(10));
         head.addView(title("Musik"));
 
-        head.addView(seg(new String[]{"Di HP", "Cari lagu"}, musicMode, k -> { musicMode = k; if (k == 1 && musicFeed == null && !musicLoading) loadFeed(); go(2); }), Ui.lp(-1, -2, 0, 14, 0, 0));
+        int[] modes = {2, 3, 0};
+        head.addView(seg(new String[]{"Jelajah", "Koleksi", "Di HP"}, musicMode == 2 ? 0 : musicMode == 3 ? 1 : 2, k -> { musicMode = modes[k]; go(2); }), Ui.lp(-1, -2, 0, 14, 0, 0));
+        if (musicMode == 2) return yt.explore(head);
+        if (musicMode == 3) return yt.library(head);
 
         if (musicMode == 1) return musicHome(head);
         return musicLocal(head);
@@ -2153,7 +2167,7 @@ public final class MainActivity extends Activity {
     private View musicLocal(LinearLayout head) {
         List<MusicService.Song> songs = audioOk() ? MusicService.library(this) : new ArrayList<>();
         head.addView(Ui.tv(this, !audioOk() ? "Putar lagu yang tersimpan di HP sambil lari, tanpa internet."
-                : songs.isEmpty() ? "Belum ada lagu di HP. Unduh dari Cari lagu atau salin MP3 ke folder Music." : songs.size() + " lagu di HP", 16, Ui.reg, Ui.dim()), Ui.lp(-1, -2, 0, 10, 0, 0));
+                : songs.isEmpty() ? "Belum ada lagu di HP. Unduh dari Jelajah atau salin MP3 ke folder Music." : songs.size() + " lagu di HP", 16, Ui.reg, Ui.dim()), Ui.lp(-1, -2, 0, 10, 0, 0));
         if (!audioOk() || !songs.isEmpty()) {
             TextView b = Ui.button(this, audioOk() ? "Putar acak" : "Tampilkan lagu di HP", Ui.AC, Ui.INK, 54);
             b.setOnClickListener(v -> { if (audioOk()) MusicService.begin(this, songs, 0, true); else askAudio(); });
@@ -2168,12 +2182,10 @@ public final class MainActivity extends Activity {
             head.addView(b, Ui.lp(-1, Ui.dp(54), 0, 6, 0, 4));
         }
         if (audioOk()) Beat.scan(this, songs, () -> h.post(() -> { if (songList != null) { bpm.putAll(Db.get(this).tempos()); songList.notifyDataSetChanged(); } }));
-        if (songs.isEmpty()) {
-            TextView goHome = Ui.button(this, "Cari lagu", Ui.a(Ui.fg, 22), Ui.fg, 50);
-            goHome.setOnClickListener(v -> { musicMode = 1; if (musicFeed == null && !musicLoading) loadFeed(); go(2); });
-            head.addView(goHome, Ui.lp(-1, Ui.dp(50), 0, 10, 0, 0));
-            return scroll(head, 58);
-        }
+        TextView goHome = Ui.button(this, "Katalog musik terbuka", Ui.a(Ui.fg, 22), Ui.fg, 50);
+        goHome.setOnClickListener(v -> { musicMode = 1; if (musicFeed == null && !musicLoading) loadFeed(); go(2); });
+        head.addView(goHome, Ui.lp(-1, Ui.dp(50), 0, 10, 0, 0));
+        if (songs.isEmpty()) return yt.withMini(scroll(head, 58), 62);
         ListView lv = new ListView(this);
         lv.setDivider(null); lv.setSelector(new ColorDrawable(0)); lv.setVerticalScrollBarEnabled(false);
         lv.addHeaderView(head, null, false);
@@ -2197,14 +2209,7 @@ public final class MainActivity extends Activity {
             }
         };
         lv.setAdapter(songList);
-        FrameLayout f = new FrameLayout(this);
-        f.addView(lidded(lv), new FrameLayout.LayoutParams(-1, -1));
-        mini = new FrameLayout(this);
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        p.setMargins(Ui.dp(12), 0, Ui.dp(12), Ui.dp(62) + botIn);
-        f.addView(mini, p);
-        paintMini();
-        return f;
+        return yt.withMini(lidded(lv), 62);
     }
 
     private View musicHome(LinearLayout head) {
@@ -2407,116 +2412,15 @@ public final class MainActivity extends Activity {
         l.addView(save);
     }
 
-    private void line(LinearLayout g) { View s = new View(this); s.setBackgroundColor(Ui.line()); g.addView(s, new LinearLayout.LayoutParams(-1, 1)); }
+    void line(LinearLayout g) { View s = new View(this); s.setBackgroundColor(Ui.line()); g.addView(s, new LinearLayout.LayoutParams(-1, 1)); }
 
-    private static TextView one(TextView t) { t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END); return t; }
+    static TextView one(TextView t) { t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END); return t; }
 
-    private ImageView tool(int res, String desc, int color, Runnable run) {
+    ImageView tool(int res, String desc, int color, Runnable run) {
         ImageView i = Ui.icon(this, res, color);
         i.setContentDescription(desc); Ui.role(i, "android.widget.Button"); Ui.press(i);
         i.setOnClickListener(v -> run.run());
         return i;
-    }
-
-    private void paintMini() {
-        if (mini == null) return;
-        mini.removeAllViews();
-        MusicService m = MusicService.live;
-        if (m == null) return;
-        LinearLayout l = Ui.row(this);
-        l.setBackground(Ui.round(Ui.fg, 20)); l.setPadding(Ui.dp(18), 0, Ui.dp(6), 0);
-        LinearLayout t = Ui.col(this);
-        t.addView(one(Ui.tv(this, m.song().title, 16, Ui.semi, Ui.bg)));
-        t.addView(one(Ui.tv(this, m.song().artist, 14, Ui.reg, Ui.a(Ui.bg, 185))), Ui.lp(-1, -2, 0, 2, 0, 0));
-        t.setOnClickListener(v -> lyricsSheet(m.song())); Ui.role(t, "android.widget.Button");
-        l.addView(t, Ui.w(1));
-        TextView ly = Ui.tv(this, "Lirik", 13, Ui.semi, Ui.bg);
-        ly.setGravity(Gravity.CENTER); ly.setPadding(Ui.dp(10), Ui.dp(6), Ui.dp(10), Ui.dp(6));
-        ly.setBackground(Ui.round(Ui.a(Ui.bg, 35), 10));
-        ly.setOnClickListener(v -> lyricsSheet(m.song())); Ui.role(ly, "android.widget.Button");
-        l.addView(ly, Ui.lp(-2, -2, 4, 0, 4, 0));
-        l.addView(tool(m.playing() ? R.drawable.ic_pause : R.drawable.ic_play, m.playing() ? "Jeda musik" : "Putar musik", Ui.bg, m::toggle), new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(64)));
-        l.addView(tool(R.drawable.ic_next, "Lagu berikutnya", Ui.bg, m::skip), new LinearLayout.LayoutParams(Ui.dp(48), Ui.dp(64)));
-        mini.addView(l, new FrameLayout.LayoutParams(-1, Ui.dp(64)));
-    }
-
-    private void lyricsSheet(MusicService.Song song) {
-        LinearLayout l = openSheet(song.title);
-        l.addView(Ui.tv(this, song.artist + ", lirik dari LRCLIB", 15, Ui.reg, Ui.dim()), Ui.lp(-1, -2, 0, 0, 0, 12));
-        LinearLayout box = Ui.col(this);
-        l.addView(box);
-        Runnable[] loadRef = new Runnable[1];
-        loadRef[0] = () -> {};
-        sheetBack = () -> { if (lyricsTick != null) { h.removeCallbacks(lyricsTick); lyricsTick = null; } };
-        loadLyrics(song, box, false, loadRef);
-    }
-
-    private void loadLyrics(MusicService.Song song, LinearLayout box, boolean force, Runnable[] loadRef) {
-        if (lyricsTick != null) { h.removeCallbacks(lyricsTick); lyricsTick = null; }
-        box.removeAllViews();
-        box.addView(Ui.tv(this, "Mencari lirik di LRCLIB", 15, Ui.reg, Ui.dim()));
-        int durSec = (int) (song.dur / 1000L);
-        netPool.execute(() -> {
-            Lyrics.Result res = null;
-            boolean err = false;
-            try { res = Lyrics.fetch(this, song.title, song.artist, durSec, force); } catch (Exception e) { err = true; }
-            Lyrics.Result finalRes = res;
-            boolean finalErr = err;
-            h.post(() -> {
-                if (sheet == null) return;
-                box.removeAllViews();
-                if (finalErr) {
-                    box.addView(Ui.tv(this, "Gagal menghubungi LRCLIB. Periksa koneksi internet.", 15, Ui.reg, Ui.dim()), Ui.lp(-1, -2, 0, 0, 0, 12));
-                    TextView retry = Ui.button(this, "Coba lagi", Ui.AC, Ui.INK, 48);
-                    retry.setOnClickListener(v -> loadLyrics(song, box, true, loadRef));
-                    box.addView(retry);
-                    return;
-                }
-                if (finalRes == null || finalRes.lines.isEmpty()) {
-                    box.addView(Ui.tv(this, "Lirik belum tersedia di LRCLIB untuk lagu ini.", 15, Ui.reg, Ui.dim()), Ui.lp(-1, -2, 0, 0, 0, 12));
-                    TextView retry = Ui.button(this, "Cari ulang", Ui.a(Ui.fg, 22), Ui.fg, 48);
-                    retry.setOnClickListener(v -> loadLyrics(song, box, true, loadRef));
-                    box.addView(retry);
-                    return;
-                }
-                List<TextView> views = new ArrayList<>(finalRes.lines.size());
-                for (Lyrics.Line ln : finalRes.lines) {
-                    TextView tv = Ui.tv(this, ln.text.isEmpty() ? " " : ln.text, 17, Ui.reg, Ui.dim());
-                    tv.setPadding(0, Ui.dp(4), 0, Ui.dp(4));
-                    views.add(tv);
-                    box.addView(tv);
-                }
-                TextView ref = Ui.button(this, "Muat ulang lirik", Ui.a(Ui.fg, 20), Ui.fg, 44);
-                ref.setOnClickListener(v -> loadLyrics(song, box, true, loadRef));
-                box.addView(ref, Ui.lp(-1, Ui.dp(44), 0, 16, 0, 0));
-
-                if (finalRes.synced) {
-                    int[] prev = {-2};
-                    lyricsTick = new Runnable() {
-                        @Override public void run() {
-                            if (sheet == null) return;
-                            MusicService ms = MusicService.live;
-                            if (ms != null && ms.song().id == song.id) {
-                                int idx = Lyrics.activeIndex(finalRes.lines, ms.positionMs());
-                                if (idx != prev[0]) {
-                                    if (prev[0] >= 0 && prev[0] < views.size()) {
-                                        views.get(prev[0]).setTextColor(Ui.dim());
-                                        views.get(prev[0]).setTypeface(Ui.reg);
-                                    }
-                                    if (idx >= 0 && idx < views.size()) {
-                                        views.get(idx).setTextColor(Ui.ac());
-                                        views.get(idx).setTypeface(Ui.semi);
-                                    }
-                                    prev[0] = idx;
-                                }
-                            }
-                            h.postDelayed(this, 300);
-                        }
-                    };
-                    h.post(lyricsTick);
-                }
-            });
-        });
     }
 
     private void askAudio() {
@@ -2538,7 +2442,8 @@ public final class MainActivity extends Activity {
         LinearLayout l = Ui.row(this);
         ImageView mi = Ui.icon(this, R.drawable.ic_music, Ui.fg); rIcons.add(mi); l.addView(mi, new LinearLayout.LayoutParams(Ui.dp(28), -1));
         rSong = one(rText("", 16, Ui.med, true));
-        LinearLayout.LayoutParams p = Ui.w(1); p.leftMargin = Ui.dp(8); l.addView(rSong, p);
+        rSong.setOnClickListener(v -> yt.player(0)); rSong.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -1, 1); p.leftMargin = Ui.dp(8); l.addView(rSong, p);
         rPlay = tool(R.drawable.ic_play, "Putar musik", Ui.fg, () -> {
             if (MusicService.live != null) MusicService.live.toggle();
             else if (extMusic) key(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
@@ -2586,7 +2491,7 @@ public final class MainActivity extends Activity {
         return l;
     }
 
-    private TextView title(String s) { TextView t = Ui.tv(this, s, 34, Ui.semi, Ui.fg); t.setAccessibilityHeading(true); return t; }
+    TextView title(String s) { TextView t = Ui.tv(this, s, 34, Ui.semi, Ui.fg); t.setAccessibilityHeading(true); return t; }
 
     private View scroll(View v, int bottom) {
         ScrollView s = new ScrollView(this);
@@ -2597,7 +2502,7 @@ public final class MainActivity extends Activity {
     }
 
     /** Tutup area status bar supaya isi yang digulir tidak menabrak jam dan notch. Alas tab bar juga. */
-    private View lidded(View v) {
+    View lidded(View v) {
         FrameLayout f = new FrameLayout(this);
         f.addView(v, new FrameLayout.LayoutParams(-1, -1));
         View a = new View(this); a.setBackgroundColor(Ui.bg);
@@ -2625,7 +2530,7 @@ public final class MainActivity extends Activity {
         v.animate().translationY(root.getHeight()).setDuration(180).setInterpolator(Ui.IN).withEndAction(() -> root.removeView(v));
     }
 
-    private void toast(String s, String action, Runnable run) {
+    void toast(String s, String action, Runnable run) {
         toastBox.removeAllViews();
         toastBox.bringToFront();
         // Naik di atas panel bawah supaya tombolnya tidak tertutup. Ditunda karena panelnya mungkin baru dibuat.
@@ -2643,6 +2548,40 @@ public final class MainActivity extends Activity {
         }
         toastBox.addView(l, new FrameLayout.LayoutParams(-1, -2));
         h.postDelayed(() -> toastBox.removeView(l), action == null ? 4000 : 7000);
+    }
+
+    // ---------- Volume ----------
+
+    private final Set<View> volBtns = Collections.newSetFromMap(new WeakHashMap<>());
+    private View volBar;
+    /** Tombol di peta hanya tampil selama ada musik. */
+    private void paintVol() { boolean on = MusicService.live != null || MusicService.otherPlaying(this); for (View v : volBtns) if (v != null) v.setVisibility(on ? View.VISIBLE : View.GONE); }
+
+    /** Pengganti tombol volume HP. Hilang sendiri 4 detik setelah sentuhan terakhir. */
+    void volume() {
+        if (volBar != null && volBar.getParent() != null) { toastBox.removeView(volBar); volBar = null; return; }
+        toastBox.removeAllViews(); toastBox.bringToFront();
+        int pad = yt.playing() ? Ui.dp(262) + botIn : recView != null ? rPanel.getHeight() + Ui.dp(12) : detail == null && tab == 0 && homePanel != null ? homePanel.getHeight() + Ui.dp(12) : Ui.dp(140) + botIn;
+        toastBox.setPadding(Ui.dp(16), 0, Ui.dp(16), pad);
+        android.media.AudioManager am = getSystemService(android.media.AudioManager.class); int st = android.media.AudioManager.STREAM_MUSIC;
+        LinearLayout l = Ui.row(this); l.setBackground(Ui.round(Ui.fg, 18)); l.setPadding(Ui.dp(4), 0, Ui.dp(4), 0); volBar = l;
+        android.widget.SeekBar b = new android.widget.SeekBar(this); b.setMax(am.getStreamMaxVolume(st)); b.setProgress(am.getStreamVolume(st)); b.setContentDescription("Volume musik"); b.setSplitTrack(false);
+        android.content.res.ColorStateList c = android.content.res.ColorStateList.valueOf(Ui.AC); b.setProgressTintList(c); b.setThumbTintList(c); b.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Ui.a(Ui.bg, 120)));
+        Runnable hide = () -> { toastBox.removeView(l); if (volBar == l) volBar = null; };
+        Runnable stay = () -> { h.removeCallbacks(hide); h.postDelayed(hide, 4000); };
+        boolean[] drag = {false};
+        java.util.function.IntConsumer set = v -> { MusicService.volume(this, v); b.setProgress(am.getStreamVolume(st)); stay.run(); };
+        b.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar x, int v, boolean user) { if (user) { MusicService.volume(MainActivity.this, v); stay.run(); } }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar x) { drag[0] = true; h.removeCallbacks(hide); }
+            @Override public void onStopTrackingTouch(android.widget.SeekBar x) { drag[0] = false; x.setProgress(am.getStreamVolume(st)); stay.run(); }
+        });
+        l.addView(tool(R.drawable.ic_vol_down, "Kecilkan volume", Ui.bg, () -> set.accept(am.getStreamVolume(st) - 1)), new LinearLayout.LayoutParams(Ui.dp(56), Ui.dp(60)));
+        l.addView(b, new LinearLayout.LayoutParams(0, Ui.dp(60), 1));
+        l.addView(tool(R.drawable.ic_vol_up, "Besarkan volume", Ui.bg, () -> set.accept(am.getStreamVolume(st) + 1)), new LinearLayout.LayoutParams(Ui.dp(56), Ui.dp(60)));
+        toastBox.addView(l, new FrameLayout.LayoutParams(-1, -2)); stay.run();
+        // Tombol fisik yang masih berfungsi juga menggerakkan bar ini.
+        h.postDelayed(new Runnable() { @Override public void run() { if (l.getParent() == null) return; if (!drag[0]) b.setProgress(am.getStreamVolume(st)); h.postDelayed(this, 300); } }, 300);
     }
 
     // ---------- Siklus hidup ----------
@@ -2667,14 +2606,15 @@ public final class MainActivity extends Activity {
             mapLine();
             if (builderMap != null) builderMap.run();
         };
-        MusicService.listener = () -> { paintSong(); paintMini(); if (songList != null) songList.notifyDataSetChanged(); };
+        MusicService.listener = () -> { paintSong(); paintVol(); yt.changed(); if (songList != null) songList.notifyDataSetChanged(); };
         DownloadService.listener = () -> {
             for (Map.Entry<TextView, String> e : dlBtns.entrySet()) if (e.getKey() != null) paintDl(e.getKey(), e.getValue());
-            if (tab == 2 && sheet == null && !DownloadService.running()) go(2);
+            if (tab == 2 && musicMode < 2 && sheet == null && !DownloadService.running()) go(2);
         };
         for (Map.Entry<TextView, String> e : dlBtns.entrySet()) if (e.getKey() != null) paintDl(e.getKey(), e.getValue());
         if (tabs != null) {
             if (tab == 2) go(2);
+            yt.changed();
             if (overlayAsked) { overlayAsked = false; go(tab); }
             syncRun();
             warm(wantWarm(tab)); coarse(); sky(true); netWatch(true);
@@ -2692,19 +2632,20 @@ public final class MainActivity extends Activity {
         warm(false); sky(false); netWatch(false); nearby();
         MapStore.get(this).listener = null; Beat.stop = true; Widget.paint(this);
         RunService.listener = null; MusicService.listener = null; DownloadService.listener = null;
-        if (lyricsTick != null) { h.removeCallbacks(lyricsTick); lyricsTick = null; }
         if (test != null) { test.close(); test = null; }
         if (RunService.live != null) RunService.live.appVisible(false);
     }
 
     @Override protected void onDestroy() {
-        netPool.shutdownNow(); roads.shutdownNow();
+        yt.close(); netPool.shutdownNow(); roads.shutdownNow();
         super.onDestroy();
     }
 
     @Override public void onBackPressed() {
         if (sheet != null) { Runnable b = sheetBack; closeSheet(); if (b != null) b.run(); }
         else if (lockView != null) return;
+        else if (yt.back()) return;
+        else if (recView == null && tab == 2 && musicMode == 1) { musicMode = 0; go(2); }
         else if (onbView != null && recView == null) { if (onbStep > 0) onboard(onbStep - 1, -1); else super.onBackPressed(); }
         else if (bigMap != null) { root.removeView(bigMap); bigMap = null; builderMap = null; }
         else if (detail != null && leave != null && leave.getAsBoolean()) message("Buang rute ini?", "Rute yang sudah kamu gambar belum disimpan.", "Lanjut menggambar", () -> { }, "Buang rute", () -> { leave = null; closeDetail(); });

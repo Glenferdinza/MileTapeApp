@@ -17,6 +17,11 @@ final class MusicCatalog {
         int durationSec;
     }
 
+    static Track of(MusicService.Song s) {
+        Track t = new Track(); t.source = "yt"; t.id = s.vid; t.title = s.title; t.artist = s.artist; t.durationSec = (int) (s.dur / 1000);
+        return t;
+    }
+
     static final class Playlist {
         String source, id, title, subtitle;
         int trackCount;
@@ -33,6 +38,7 @@ final class MusicCatalog {
     }
 
     static String sourceLabel(String src) {
+        if ("yt".equals(src)) return "YouTube Music";
         if ("audius".equals(src)) return "Audius";
         if ("archive".equals(src)) return "Archive";
         if ("jamendo".equals(src)) return "Jamendo";
@@ -118,17 +124,18 @@ final class MusicCatalog {
     }
 
     static Uri downloadToDevice(Context c, Track t, Progress cb) throws IOException {
-        if (t.downloadUrl == null || t.downloadUrl.isEmpty()) throw new IOException("URL unduhan kosong");
+        boolean yt = "yt".equals(t.source);
+        if (!yt && (t.downloadUrl == null || t.downloadUrl.isEmpty())) throw new IOException("URL unduhan kosong");
         String safeTitle = sanitize(t.title);
         String safeArtist = sanitize(t.artist);
-        String fileName = (safeArtist.isEmpty() ? safeTitle : safeTitle + " - " + safeArtist) + ".mp3";
+        String fileName = (safeArtist.isEmpty() ? safeTitle : safeTitle + " - " + safeArtist) + (yt ? ".m4a" : ".mp3");
 
         ContentResolver cr = c.getContentResolver();
         ContentValues v = new ContentValues();
         v.put(MediaStore.Audio.Media.DISPLAY_NAME, fileName);
         v.put(MediaStore.Audio.Media.TITLE, t.title);
         v.put(MediaStore.Audio.Media.ARTIST, t.artist);
-        v.put(MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg");
+        v.put(MediaStore.Audio.Media.MIME_TYPE, yt ? "audio/mp4" : "audio/mpeg");
         v.put(MediaStore.Audio.Media.IS_MUSIC, 1);
         v.put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/Jejak");
         v.put(MediaStore.Audio.Media.IS_PENDING, 1);
@@ -137,7 +144,19 @@ final class MusicCatalog {
         if (uri == null) throw new IOException("Gagal membuat file di folder Music/Jejak");
 
         HttpURLConnection conn = null;
+        File tmp = null;
         try {
+            if (yt) {
+                tmp = remux(c, ytFile(c, t.id, cb), t.id);
+                try (InputStream in = new FileInputStream(tmp); OutputStream out = cr.openOutputStream(uri)) {
+                    if (out == null) throw new IOException("Gagal membuka penyimpanan");
+                    byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n);
+                }
+                ContentValues ok = new ContentValues(); ok.put(MediaStore.Audio.Media.IS_PENDING, 0);
+                cr.update(uri, ok, null, null);
+                if (cb != null) cb.onProgress(100);
+                return uri;
+            }
             conn = openWithRedirects(t.downloadUrl);
             int code = conn.getResponseCode();
             if (code < 200 || code >= 300) throw new IOException("Server membalas " + code);
@@ -167,7 +186,32 @@ final class MusicCatalog {
             throw e;
         } finally {
             if (conn != null) conn.disconnect();
+            if (tmp != null) tmp.delete();
         }
+    }
+
+    private static File ytFile(Context c, String vid, Progress cb) throws IOException {
+        File f = YtCache.ready(c, vid);
+        if (f != null) return f;
+        YtCache.Load l = YtCache.open(c, vid);
+        l.hold = true;
+        try { return l.finish(cb); } finally { l.hold = false; }
+    }
+
+    /** Audio YouTube datang sebagai MP4 terpotong-potong. Disusun ulang tanpa diubah suaranya, supaya durasinya terbaca pemindai media. */
+    private static File remux(Context c, File in, String vid) throws IOException {
+        File out = new File(c.getCacheDir(), "remux-" + vid + ".m4a");
+        android.media.MediaExtractor x = new android.media.MediaExtractor(); android.media.MediaMuxer m = null; boolean ok = false;
+        try {
+            x.setDataSource(in.getPath()); x.selectTrack(0);
+            m = new android.media.MediaMuxer(out.getPath(), android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            int tr = m.addTrack(x.getTrackFormat(0)); m.start();
+            java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(1 << 18); android.media.MediaCodec.BufferInfo i = new android.media.MediaCodec.BufferInfo();
+            while ((i.size = x.readSampleData(b, 0)) >= 0) { i.presentationTimeUs = x.getSampleTime(); i.flags = android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME; m.writeSampleData(tr, b, i); x.advance(); }
+            m.stop(); ok = true;
+            return out;
+        } catch (IllegalStateException | IllegalArgumentException e) { throw new IOException(e); }
+        finally { x.release(); if (m != null) m.release(); if (!ok) out.delete(); }
     }
 
     private static void fetchAudius(String q, Feed out) throws IOException, JSONException {

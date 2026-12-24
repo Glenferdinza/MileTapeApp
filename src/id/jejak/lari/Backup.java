@@ -41,9 +41,26 @@ final class Backup {
                 }
                 w.endArray().endObject();
             }
+            w.endArray();
+            w.name("ytfav"); songs(w, db.ytFavs());
+            w.name("ytlists").beginArray();
+            for (Object[] q : db.ytLists()) { w.beginArray().value((String) q[1]); songs(w, db.ytIn((Long) q[0])); w.endArray(); }
             w.endArray().endObject();
         }
         return runs.size();
+    }
+
+    private static void songs(JsonWriter w, List<MusicService.Song> l) throws IOException {
+        w.beginArray();
+        for (MusicService.Song s : l) w.beginArray().value(s.vid).value(s.title).value(s.artist).value(s.thumb == null ? "" : s.thumb).value(s.dur).endArray();
+        w.endArray();
+    }
+    private static List<MusicService.Song> songs(JsonReader j) throws IOException {
+        List<MusicService.Song> l = new ArrayList<>();
+        j.beginArray();
+        while (j.hasNext()) { j.beginArray(); MusicService.Song s = YtMusic.song(j.nextString(), j.nextString()); s.artist = j.nextString(); s.thumb = j.nextString(); s.dur = j.nextLong(); j.endArray(); l.add(s); }
+        j.endArray();
+        return l;
     }
 
     /** Gabungkan ke riwayat yang ada. Lari dengan waktu mulai sama dilewati. Kalau file rusak, tidak ada yang berubah.
@@ -105,7 +122,19 @@ final class Backup {
                         added++;
                     }
                     j.endArray(); ended = true;
-                } else j.skipValue();
+                }
+                else if (k.equals("ytfav") && ours) { List<MusicService.Song> l = songs(j); Collections.reverse(l); for (MusicService.Song s : l) if (!db.ytFav(s.vid)) db.ytFav(s, true); }
+                else if (k.equals("ytlists") && ours) {
+                    Map<String, Long> names = new HashMap<>(); for (Object[] q : db.ytLists()) names.put((String) q[1], (Long) q[0]);
+                    j.beginArray();
+                    while (j.hasNext()) {
+                        j.beginArray(); String n = j.nextString(); Long id = names.get(n); if (id == null) names.put(n, id = db.ytList(n));
+                        for (MusicService.Song s : songs(j)) db.ytAdd(id, s);
+                        j.endArray();
+                    }
+                    j.endArray();
+                }
+                else j.skipValue();
             }
             j.endObject();
             if (!ours || !ended) throw new IOException("bukan cadangan Jejak");
