@@ -42,6 +42,14 @@
   var garisWaktu = "ScrollTimeline" in window ? new ScrollTimeline({ source: root, axis: "block" }) : null;
   var animasi = [], maks = 1, titikRute = [], tengahItem = [], atasDaftar = 0, aktif = -1;
 
+  // Lapisan terang di atas tiap baris lirik. Hanya hiasan, jadi disembunyikan dari pembaca layar.
+  var lirik = Array.prototype.slice.call(document.querySelectorAll("#lirik p")).map(function (p) {
+    var luar = document.createElement("span"), dalam = document.createElement("span");
+    luar.className = "sapu"; luar.setAttribute("aria-hidden", "true"); dalam.textContent = p.textContent;
+    luar.appendChild(dalam); p.appendChild(luar);
+    return { p: p, luar: luar, dalam: dalam };
+  });
+
   // Posisi di dokumen tanpa ikut transform yang sedang berjalan.
   function letak(el) {
     var x = 0, y = 0, w = el.offsetWidth, h = el.offsetHeight;
@@ -106,6 +114,15 @@
           ikat(el, "perspective(1000px) rotateX(15deg) scale(.88)", "perspective(1000px) rotateX(0deg) scale(1)", p.y - vh, p.y - vh * 0.45);
         });
       }
+
+      // Lirik menyala baris demi baris: baris berikutnya mulai begitu baris ini selesai.
+      var l0 = letak(id("lirik")), mulai = l0.y - vh * 0.85, langkah = Math.max(90, vh * 0.48 / lirik.length);
+      lirik.forEach(function (b, i) {
+        ikat(b.luar, "translateX(-101%)", "translateX(0%)", mulai + i * langkah, mulai + (i + 0.92) * langkah);
+        ikat(b.dalam, "translateX(101%)", "translateX(0%)", mulai + i * langkah, mulai + (i + 0.92) * langkah);
+      });
+      var mh = letak(id("musikHp"));
+      ikat(id("musikHp"), "translate3d(0,9%,0) rotate(5deg)", "translate3d(0,0,0) rotate(0deg)", mh.y - vh, mh.y - vh * 0.3);
 
       var u = letak(akhir), g = Math.ceil(Math.hypot(u.w, u.h)) + 4;
       lingkar.style.width = lingkar.style.height = g + "px";

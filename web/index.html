@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Miletape: pencatat lari Android tanpa iklan</title>
-<meta name="description" content="Unduh Miletape, aplikasi pencatat lari untuk Android. Jarak, pace, dan garis rute di peta, GPS cepat siap, dan data lari tersimpan di HP-mu sendiri.">
+<meta name="description" content="Unduh Miletape, aplikasi pencatat lari untuk Android. Jarak, pace, dan garis rute di peta, pemutar musik dengan lirik berjalan, dan cadangan ke Google Drive milikmu.">
 <meta name="theme-color" content="#0E1412">
 <meta property="og:title" content="Miletape: pencatat lari Android tanpa iklan">
-<meta property="og:description" content="Jarak, pace, dan garis rute di peta. Data lari tersimpan di HP-mu sendiri.">
-<meta property="og:image" content="/img/lari.webp">
+<meta property="og:description" content="Jarak, pace, garis rute di peta, dan pemutar musik dengan lirik berjalan. Datanya tetap milikmu.">
+<meta property="og:image" content="/img/lari.webp?2">
 <meta property="og:type" content="website">
 <link rel="icon" href="/favicon.svg?2" type="image/svg+xml">
 <link rel="preload" href="/fonts/plex-semibold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/plex-regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/gaya.css">
+<link rel="stylesheet" href="/gaya.css?2">
 <script>document.documentElement.classList.add("js")</script>
 <!--
   Acuan susunan (Mobbin):
@@ -21,6 +21,8 @@
   satu HP besar di kanan, fitur aktif terang dan yang lain redup:
     Bevel https://mobbin.com/sites/sections/6c021d8c-0dff-4d1d-9eb0-a091e30af6f0
     ElevenLabs https://mobbin.com/sites/sections/d8305abd-26f5-41ae-8db7-2d30b86522c0
+  musik, HP dengan lirik berjalan dan teks di sebelahnya: TIDAL https://mobbin.com/sites/sections/fabc18c0-ec3b-46b3-abe7-77866126db2e
+    satu baris lirik dibesarkan: Deezer https://mobbin.com/sites/sections/741dbaa1-5d40-4ff5-af78-212d6a23f65a
   penutup satu warna penuh: Mailchimp https://mobbin.com/sites/sections/b9ad2dfa-45dd-419e-b1a6-cb0c488665fd
   Data rilis (data-r, data-href) ditulis oleh tools/web_rilis.py, jangan diedit tangan.
 -->
@@ -47,7 +49,7 @@
   <div class="hero-teks">
     <p class="kecil-atas muncul">Pencatat lari untuk Android</p>
     <h1 class="muncul"><span>Catat larimu.</span> <span>Datanya tetap milikmu.</span></h1>
-    <p class="lead muncul">Jarak, pace, dan garis rute langsung di peta. Tanpa wajib akun, tanpa iklan, dan tetap jalan tanpa internet.</p>
+    <p class="lead muncul">Jarak, pace, dan garis rute langsung di peta, dengan pemutar musik dan <a href="#musik">lirik berjalan</a> di dalamnya. Tanpa iklan, tanpa wajib akun.</p>
     <div class="unduh muncul">
       <a class="tombol" data-href="apk" href="https://github.com/Glenferdinza/MileTapeApp/releases/download/v1.9.9/Miletape-1.9.9.apk">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -62,10 +64,10 @@
   </div>
   <div class="hero-hp muncul">
     <div class="hp belakang" id="hpBelakang">
-      <img src="/img/ringkasan.webp" width="720" height="1476" alt="Ringkasan lari 0,89 km dengan garis rute melingkar, waktu, dan pace">
+      <img src="/img/ringkasan.webp?2" width="720" height="1476" alt="Ringkasan lari 1,16 km dengan garis rute melingkar, waktu, dan pace">
     </div>
     <div class="hp depan" id="hpDepan">
-      <img src="/img/lari.webp" width="720" height="1476" alt="Layar lari Miletape: 0,41 km dalam 2:01, pace kini 4:46 per km, garis rute kuning di peta">
+      <img src="/img/lari.webp?2" width="720" height="1476" alt="Layar lari Miletape: 0,42 km dalam 2:03, pace kini 5:23 per km, garis rute kuning di peta">
     </div>
   </div>
 </section>
@@ -82,7 +84,7 @@
           <h3>Pace yang ikut langkahmu</h3>
           <p>Pace dihitung dari kecepatan GPS, jadi angkanya menyusul dalam sekitar 8 detik waktu kamu mempercepat atau melambat. Berhenti di lampu merah, Miletape menjeda sendiri.</p>
         </div>
-        <div class="hp hp-sisip"><img src="/img/lari.webp" width="720" height="1476" loading="lazy" alt="Layar lari dengan jarak 0,41 km, waktu, pace kini, dan rata-rata"></div>
+        <div class="hp hp-sisip"><img src="/img/lari.webp?2" width="720" height="1476" loading="lazy" alt="Layar lari dengan jarak 0,42 km, waktu, pace kini, dan rata-rata"></div>
       </article>
       <article class="item">
         <div class="item-teks">
@@ -90,7 +92,7 @@
           <h3>Rute tergambar sambil lari</h3>
           <p>Garis rute muncul di peta selama lari, lengkap dengan split per kilometer, lalu tersimpan di riwayat.</p>
         </div>
-        <div class="hp hp-sisip"><img src="/img/ringkasan.webp" width="720" height="1476" loading="lazy" alt="Ringkasan lari dengan garis rute di peta"></div>
+        <div class="hp hp-sisip"><img src="/img/ringkasan.webp?2" width="720" height="1476" loading="lazy" alt="Ringkasan lari dengan garis rute di peta"></div>
       </article>
       <article class="item">
         <div class="item-teks">
@@ -98,7 +100,7 @@
           <h3>GPS siap sebelum kamu siap</h3>
           <p>Tekan Siapkan GPS dan masukkan HP ke kantong. HP bergetar begitu posisinya ketemu.</p>
         </div>
-        <div class="hp hp-sisip"><img src="/img/gps.webp" width="720" height="1476" loading="lazy" alt="Lembar status GPS: GPS siap, akurasi 5 m"></div>
+        <div class="hp hp-sisip"><img src="/img/gps.webp?2" width="720" height="1476" loading="lazy" alt="Lembar status GPS: GPS siap, akurasi 5 m"></div>
       </article>
       <article class="item">
         <div class="item-teks">
@@ -106,7 +108,7 @@
           <h3>Misi yang bikin konsisten</h3>
           <p>Target jarak mingguan, latihan interval, dan lawan rekor sendiri. Pemandu suara menyebut waktu dan pace di setiap kilometer.</p>
         </div>
-        <div class="hp hp-sisip"><img src="/img/misi.webp" width="720" height="1476" loading="lazy" alt="Tab Misi dengan target mingguan dan daftar misi"></div>
+        <div class="hp hp-sisip"><img src="/img/misi.webp?2" width="720" height="1476" loading="lazy" alt="Tab Misi dengan target mingguan dan daftar misi"></div>
       </article>
       <article class="item">
         <div class="item-teks">
@@ -114,19 +116,71 @@
           <h3>Peta Indonesia tanpa sinyal</h3>
           <p>Peta dasar seluruh Indonesia sudah ada di dalam APK. Detail jalan diunduh di tempat lari.</p>
         </div>
-        <div class="hp hp-sisip"><img src="/img/peta.webp" width="720" height="1476" loading="lazy" alt="Tab Lari dengan peta sekitar"></div>
+        <div class="hp hp-sisip"><img src="/img/peta.webp?2" width="720" height="1476" loading="lazy" alt="Tab Lari dengan peta sekitar"></div>
+      </article>
+      <article class="item">
+        <div class="item-teks">
+          <p class="km">Km 6</p>
+          <h3>Tonton ulang larimu</h3>
+          <p>Tiap lari di riwayat bisa diputar ulang di atas peta miring, seperti video pendek. Simpan jadi video, atau bagikan kartu lari dengan susunan pilihanmu.</p>
+        </div>
+        <div class="hp hp-sisip"><img src="/img/ulang.webp?2" width="720" height="1476" loading="lazy" alt="Tayangan ulang lari di peta miring dengan garis rute"></div>
+      </article>
+      <article class="item">
+        <div class="item-teks">
+          <p class="km">Km 7</p>
+          <h3>Ganti HP, riwayat ikut pindah</h3>
+          <p>Masuk dengan Google, dan larimu dicadangkan otomatis ke Google Drive milikmu tiap selesai lari. Tidak masuk pun tidak apa-apa, semuanya tetap jalan dari HP.</p>
+        </div>
+        <div class="hp hp-sisip"><img src="/img/akun.webp?2" width="720" height="1476" loading="lazy" alt="Halaman Akun dan cadangan: akun Google yang tersambung dan waktu cadangan terakhir"></div>
       </article>
     </div>
     <div class="fitur-hp" id="fiturHp">
       <div class="hp" id="hpJalan">
         <div class="layar" id="layar">
-          <img src="/img/lari.webp" width="720" height="1476" alt="Layar lari dengan jarak 0,41 km, waktu, pace kini, dan rata-rata" class="aktif">
-          <img src="/img/ringkasan.webp" width="720" height="1476" loading="lazy" alt="Ringkasan lari dengan garis rute di peta">
-          <img src="/img/gps.webp" width="720" height="1476" loading="lazy" alt="Lembar status GPS: GPS siap, akurasi 5 m">
-          <img src="/img/misi.webp" width="720" height="1476" loading="lazy" alt="Tab Misi dengan target mingguan dan daftar misi">
-          <img src="/img/peta.webp" width="720" height="1476" loading="lazy" alt="Tab Lari dengan peta sekitar">
+          <img src="/img/lari.webp?2" width="720" height="1476" alt="Layar lari dengan jarak 0,42 km, waktu, pace kini, dan rata-rata" class="aktif">
+          <img src="/img/ringkasan.webp?2" width="720" height="1476" loading="lazy" alt="Ringkasan lari dengan garis rute di peta">
+          <img src="/img/gps.webp?2" width="720" height="1476" loading="lazy" alt="Lembar status GPS: GPS siap, akurasi 5 m">
+          <img src="/img/misi.webp?2" width="720" height="1476" loading="lazy" alt="Tab Misi dengan target mingguan dan daftar misi">
+          <img src="/img/peta.webp?2" width="720" height="1476" loading="lazy" alt="Tab Lari dengan peta sekitar">
+          <img src="/img/ulang.webp?2" width="720" height="1476" loading="lazy" alt="Tayangan ulang lari di peta miring">
+          <img src="/img/akun.webp?2" width="720" height="1476" loading="lazy" alt="Halaman Akun dan cadangan">
         </div>
       </div>
+    </div>
+  </div>
+</section>
+
+<section class="musik" id="musik" aria-labelledby="musikJudul">
+  <div class="wrap">
+    <div class="musik-atas">
+      <div class="musik-teks">
+        <h2 id="musikJudul" class="muncul">Musiknya sudah di dalam</h2>
+        <p class="muncul">Cari lagu online atau putar yang tersimpan di HP, tanpa pindah aplikasi. Liriknya menyala mengikuti lagu, seperti ini:</p>
+        <!-- Lirik contoh buatan sendiri. Lapisan terangnya dibuat gerak.js dan terbuka mengikuti scroll. -->
+        <div class="lirik" id="lirik">
+          <p>Pelan dulu, napas satu satu</p>
+          <p>Lampu jalan ikut menghitung</p>
+          <p>Satu putaran lagi, lalu pulang</p>
+          <p>Kakiku hafal jalan ini</p>
+        </div>
+      </div>
+      <div class="hp musik-hp" id="musikHp"><img src="/img/lirik.webp?2" width="720" height="1476" loading="lazy" alt="Pemutar musik Miletape dengan lirik berjalan: baris yang sudah dinyanyikan terang, berikutnya pudar"></div>
+    </div>
+    <div class="musik-isi">
+      <article class="muncul">
+        <img src="/img/widget.webp?2" width="772" height="610" loading="lazy" alt="Widget musik Miletape: judul lagu, tombol jeda dan lagu berikutnya, baris lirik yang sedang dinyanyikan menyala">
+        <h3>Lirik di layar utama HP</h3>
+        <p>Pasang widgetnya, lalu ikuti lirik dan ganti lagu tanpa membuka aplikasi. Ukurannya bisa diubah.</p>
+      </article>
+      <article class="muncul">
+        <h3>Ketuk satu baris, lompat ke situ</h3>
+        <p>Lirik lagu Korea, Jepang, dan Mandarin bisa ditampilkan dalam huruf Latin, jadi tetap bisa ikut bernyanyi.</p>
+      </article>
+      <article class="muncul">
+        <h3>Tempo mendekati langkahmu</h3>
+        <p>Untuk lagu yang tersimpan di HP, lagu berikutnya dipilih yang ketukannya paling dekat dengan langkah per menitmu.</p>
+      </article>
     </div>
   </div>
 </section>
@@ -198,6 +252,6 @@
   </div>
 </footer>
 
-<script src="/gerak.js" defer></script>
+<script src="/gerak.js?2" defer></script>
 </body>
 </html>
