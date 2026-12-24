@@ -1,4 +1,4 @@
-// Gerak halaman unduh Jejak: bagian muncul sekali saat masuk layar, lewat transform/opacity. Kurangi gerak diatur di CSS. Tanpa skrip pun halaman tetap utuh (kelas .js dipasang di <head>).
+// Gerak halaman unduh Miletape: bagian muncul sekali saat masuk layar, lewat transform/opacity. Kurangi gerak diatur di CSS. Tanpa skrip pun halaman tetap utuh (kelas .js dipasang di <head>).
 (function () {
   "use strict";
 

@@ -59,7 +59,7 @@ def qr_svg(url):
     # Modul gelap di atas putih: kontras tertinggi supaya kamera HP murah pun cepat membaca.
     q = segno.make(url, error="m")
     svg = q.svg_inline(scale=1, border=2, dark="#0E1412", light="#F4F6F3", omitsize=True)
-    return svg.replace("<svg ", '<svg role="img" aria-label="Kode QR untuk mengunduh APK Jejak" ', 1)
+    return svg.replace("<svg ", '<svg role="img" aria-label="Kode QR untuk mengunduh APK Miletape" ', 1)
 
 
 def stamp(page, r):
